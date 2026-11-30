@@ -1,0 +1,704 @@
+/* ==========================================================================
+ * YUKIORA — WINTER EDITION 2027 | DESIGN TOKENS & SEASONAL VISUAL LAYER
+ * Independent seasonal overlay activated via html[data-season="winter"]
+ * Normal Obsidian SaaS theme stays completely untouched when inactive.
+ * ========================================================================== */
+
+html[data-season="winter"] {
+  --bg-app: #060B14;
+  --bg-secondary: #0B1220;
+  --bg-sidebar: rgba(13, 22, 37, 0.88);
+  --bg-surface: rgba(17, 29, 46, 0.78);
+  --bg-surface-solid: #111D2E;
+  --bg-elevated: rgba(23, 38, 58, 0.88);
+  --bg-hover: rgba(31, 52, 79, 0.78);
+  --bg-input: rgba(8, 16, 28, 0.92);
+
+  --border-subtle: #2B4058;
+  --border-strong: rgba(125, 211, 252, 0.34);
+  --border-focus: #7DD3FC;
+
+  --accent-primary: #A78BFA;
+  --accent-primary-hover: #8B5CF6;
+  --accent-secondary: #7DD3FC;
+  --accent-muted: rgba(125, 211, 252, 0.12);
+  --accent-border: rgba(125, 211, 252, 0.32);
+
+  --winter-ice: #7DD3FC;
+  --winter-cyan: #67E8F9;
+  --winter-silver: #CBD5E1;
+  --winter-aurora: #5EEAD4;
+  --winter-gold: #EAC879;
+  --winter-crimson: #BE3455;
+  --winter-pine: #15803D;
+
+  --text-primary: #F8FAFC;
+  --text-secondary: #CBD5E1;
+  --text-muted: #94A3B8;
+
+  /* Preserved semantic meaning for alerts & security levels */
+  --status-success: #22C55E;
+  --status-success-bg: rgba(34, 197, 94, 0.12);
+  --status-success-border: rgba(34, 197, 94, 0.32);
+
+  --status-warning: #F59E0B;
+  --status-warning-bg: rgba(245, 158, 11, 0.12);
+  --status-warning-border: rgba(245, 158, 11, 0.32);
+
+  --status-danger: #EF4444;
+  --status-danger-bg: rgba(239, 68, 68, 0.13);
+  --status-danger-border: rgba(239, 68, 68, 0.34);
+
+  --status-info: #67E8F9;
+  --status-info-bg: rgba(103, 232, 249, 0.12);
+  --status-info-border: rgba(103, 232, 249, 0.3);
+
+  --shadow-sm: 0 2px 6px rgba(2, 6, 16, 0.45);
+  --shadow-md: 0 10px 28px rgba(2, 8, 22, 0.58);
+  --shadow-lg: 0 24px 54px rgba(1, 5, 15, 0.78);
+}
+
+/* Smooth non-blocking theme transition */
+html[data-winter-transition="1"] body,
+html[data-winter-transition="1"] .sidebar,
+html[data-winter-transition="1"] .topbar,
+html[data-winter-transition="1"] .panel,
+html[data-winter-transition="1"] .kpi-card {
+  transition: background-color 280ms ease, border-color 280ms ease, color 220ms ease, box-shadow 280ms ease;
+}
+
+/* Global Aurora & Winter Night Backdrop */
+.winter-aurora-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  display: none;
+  background:
+    radial-gradient(ellipse 80% 45% at 15% -5%, rgba(125, 211, 252, 0.11), transparent 65%),
+    radial-gradient(ellipse 70% 45% at 85% 0%, rgba(167, 139, 250, 0.11), transparent 68%),
+    radial-gradient(ellipse 65% 40% at 50% 105%, rgba(94, 234, 212, 0.05), transparent 65%),
+    linear-gradient(180deg, #060B14 0%, #09111F 60%, #060B14 100%);
+}
+
+html[data-season="winter"] .winter-aurora-layer {
+  display: block;
+}
+
+html[data-season="winter"][data-winter-aurora="off"] .winter-aurora-ribbon,
+html[data-season="winter"][data-winter-perf="on"] .winter-aurora-ribbon {
+  display: none;
+}
+
+.winter-aurora-ribbon {
+  position: absolute;
+  inset: -15% -10% auto -10%;
+  height: 55vh;
+  background:
+    radial-gradient(ellipse 46% 65% at 22% 30%, rgba(94, 234, 212, 0.13), transparent 70%),
+    radial-gradient(ellipse 42% 58% at 55% 22%, rgba(125, 211, 252, 0.12), transparent 72%),
+    radial-gradient(ellipse 40% 55% at 82% 35%, rgba(167, 139, 250, 0.12), transparent 70%);
+  filter: blur(42px);
+  opacity: 0.72;
+  transform: translateZ(0);
+  animation: winterAuroraDrift 28s ease-in-out infinite alternate;
+}
+
+@keyframes winterAuroraDrift {
+  0% { transform: translate3d(-1.5%, 0, 0) scale(1); }
+  50% { transform: translate3d(1.5%, 1.2%, 0) scale(1.03); }
+  100% { transform: translate3d(-0.8%, -0.6%, 0) scale(1.01); }
+}
+
+.winter-horizon-svg {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  width: 100%;
+  height: 170px;
+  opacity: 0.42;
+}
+
+/* Snowfall Canvas Overlay (Never blocks clicks, scroll, dropdowns or modals) */
+.winter-snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none !important;
+  z-index: 35;
+  display: none;
+  transition: opacity 250ms ease;
+}
+
+html[data-season="winter"] .winter-snow-canvas {
+  display: block;
+}
+
+html[data-season="winter"][data-winter-security="on"] .winter-snow-canvas {
+  opacity: 0.32;
+}
+
+/* Shell Glass Layering */
+html[data-season="winter"] .app-shell,
+html[data-season="winter"] .main-area {
+  background: transparent;
+  position: relative;
+  z-index: 1;
+}
+
+html[data-season="winter"] .sidebar {
+  background: var(--bg-sidebar);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-right: 1px solid var(--border-subtle);
+  box-shadow: 4px 0 30px rgba(2, 8, 22, 0.5);
+}
+
+html[data-season="winter"] .sidebar-header {
+  position: relative;
+  border-bottom-color: rgba(43, 64, 88, 0.78);
+}
+
+html[data-season="winter"] .sidebar-footer {
+  background: rgba(11, 18, 32, 0.85);
+  border-top-color: var(--border-subtle);
+}
+
+html[data-season="winter"] .topbar {
+  position: sticky;
+  top: 0;
+  background: rgba(11, 18, 32, 0.76);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border-bottom: 1px solid rgba(125, 211, 252, 0.16);
+  box-shadow: 0 4px 24px rgba(2, 6, 18, 0.35);
+}
+
+/* Festive Micro-Lights SVG Strip */
+.winter-lights-strip {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 16px;
+  pointer-events: none;
+  overflow: hidden;
+  display: none;
+  z-index: 3;
+}
+
+html[data-season="winter"]:not([data-winter-lights="off"]):not([data-winter-perf="on"]) .winter-lights-strip {
+  display: block;
+}
+
+.winter-lights-strip .w-bulb {
+  animation: winterBulbBreath 6.5s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.winter-lights-strip .w-bulb:nth-child(2n) { animation-delay: -1.8s; animation-duration: 7.4s; }
+.winter-lights-strip .w-bulb:nth-child(3n) { animation-delay: -3.2s; animation-duration: 8.1s; }
+.winter-lights-strip .w-bulb:nth-child(5n) { animation-delay: -4.7s; animation-duration: 7.0s; }
+
+@keyframes winterBulbBreath {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 0.96; }
+}
+
+/* Snow Accumulation SVG Cap */
+.winter-snow-cap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: -1px;
+  height: 14px;
+  pointer-events: none;
+  display: none;
+  z-index: 4;
+}
+
+html[data-season="winter"]:not([data-winter-snowcaps="off"]) .winter-snow-cap {
+  display: block;
+}
+
+body.sidebar-collapsed .winter-snow-cap,
+body.sidebar-collapsed .winter-edition-tag {
+  display: none !important;
+}
+
+/* Yukiora Winter Logo Overlay */
+html[data-season="winter"] .brand-icon {
+  position: relative;
+  background: linear-gradient(135deg, #8B5CF6 0%, #38BDF8 100%);
+  box-shadow: 0 0 14px rgba(125, 211, 252, 0.32);
+}
+
+.winter-logo-spark {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+  display: none;
+}
+
+html[data-season="winter"] .winter-logo-spark {
+  display: block;
+}
+
+.winter-edition-tag {
+  display: none;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(125, 211, 252, 0.13);
+  border: 1px solid rgba(125, 211, 252, 0.32);
+  color: #7DD3FC;
+  white-space: nowrap;
+}
+
+html[data-season="winter"] .winter-edition-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+html[data-season="winter"] .brand-env {
+  display: none;
+}
+
+/* Sidebar Navigation Frosted Polish */
+html[data-season="winter"] .nav-item:hover {
+  background: rgba(125, 211, 252, 0.08);
+  border-color: rgba(125, 211, 252, 0.16);
+}
+
+html[data-season="winter"] .nav-item.active {
+  background: linear-gradient(90deg, rgba(125, 211, 252, 0.14), rgba(167, 139, 250, 0.1));
+  border-color: rgba(125, 211, 252, 0.34);
+  box-shadow: inset 0 1px 0 rgba(248, 250, 252, 0.06);
+}
+
+html[data-season="winter"] .nav-item.active::before {
+  background: linear-gradient(180deg, #7DD3FC, #A78BFA);
+  box-shadow: 0 0 8px rgba(125, 211, 252, 0.45);
+}
+
+html[data-season="winter"] .nav-item.active .nav-item-icon {
+  color: #7DD3FC;
+}
+
+/* Topbar Winter Pill & Appearance Button */
+.winter-topbar-countdown {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: var(--radius-md);
+  background: rgba(17, 29, 46, 0.78);
+  border: 1px solid rgba(125, 211, 252, 0.25);
+  color: #CBD5E1;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+
+html[data-season="winter"]:not([data-winter-countdown="off"]) .winter-topbar-countdown {
+  display: inline-flex;
+}
+
+.winter-theme-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+html[data-season="winter"] .winter-theme-trigger {
+  border-color: rgba(125, 211, 252, 0.3);
+  background: rgba(125, 211, 252, 0.09);
+  color: #E2E8F0;
+}
+
+html[data-season="winter"] .winter-theme-trigger:hover {
+  border-color: rgba(125, 211, 252, 0.52);
+  background: rgba(125, 211, 252, 0.16);
+}
+
+/* Cards, KPIs, Panels, Inputs, Modals & Tables */
+html[data-season="winter"] .kpi-card,
+html[data-season="winter"] .card-v3,
+html[data-season="winter"] .panel,
+html[data-season="winter"] .modal-dialog {
+  background: var(--bg-surface);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-color: var(--border-subtle);
+  box-shadow: inset 0 1px 0 rgba(248, 250, 252, 0.05), var(--shadow-sm);
+}
+
+html[data-season="winter"] .yk-qa-btn,
+html[data-season="winter"] .yk-emoji-mini-pill,
+html[data-season="winter"] .data-table thead th {
+  background: rgba(17, 29, 46, 0.85);
+  border-color: var(--border-subtle);
+}
+
+html[data-season="winter"] .yk-qa-btn:hover {
+  background: rgba(31, 52, 79, 0.85);
+  border-color: rgba(125, 211, 252, 0.38);
+}
+
+html[data-season="winter"] .kpi-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform var(--transition-fast), border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+html[data-season="winter"] .kpi-card::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 14px;
+  right: 14px;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(125, 211, 252, 0.42), transparent);
+  opacity: 0.7;
+}
+
+html[data-season="winter"] .kpi-card:hover {
+  border-color: rgba(125, 211, 252, 0.42);
+  transform: translateY(-1px);
+  box-shadow: inset 0 1px 0 rgba(248, 250, 252, 0.08), var(--shadow-md);
+}
+
+html[data-season="winter"] .panel-header {
+  background: linear-gradient(180deg, rgba(125, 211, 252, 0.04), transparent);
+  border-bottom-color: rgba(43, 64, 88, 0.8);
+}
+
+html[data-season="winter"] .panel-footer {
+  background: rgba(8, 16, 28, 0.45);
+  border-top-color: rgba(43, 64, 88, 0.8);
+}
+
+html[data-season="winter"] .btn-primary {
+  background: linear-gradient(135deg, #8B5CF6 0%, #6366F1 100%);
+  border-color: rgba(167, 139, 250, 0.4);
+  box-shadow: 0 2px 10px rgba(139, 92, 246, 0.25);
+}
+
+html[data-season="winter"] .btn-primary:hover {
+  background: linear-gradient(135deg, #9F7AEA 0%, #7C3AED 100%);
+}
+
+html[data-season="winter"] .btn-secondary {
+  background: rgba(23, 38, 58, 0.82);
+  border-color: var(--border-subtle);
+}
+
+html[data-season="winter"] .btn-secondary:hover {
+  background: rgba(31, 52, 79, 0.9);
+  border-color: var(--border-strong);
+}
+
+html[data-season="winter"] input[type="text"],
+html[data-season="winter"] input[type="number"],
+html[data-season="winter"] input[type="password"],
+html[data-season="winter"] input[type="url"],
+html[data-season="winter"] select,
+html[data-season="winter"] textarea,
+html[data-season="winter"] .guild-picker,
+html[data-season="winter"] .sidebar-search-wrap,
+html[data-season="winter"] .cmd-k-btn,
+html[data-season="winter"] .telemetry-pill {
+  background: var(--bg-input);
+  border-color: var(--border-subtle);
+}
+
+html[data-season="winter"] input:focus,
+html[data-season="winter"] select:focus,
+html[data-season="winter"] textarea:focus {
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 2px rgba(125, 211, 252, 0.16);
+}
+
+html[data-season="winter"] .toast {
+  background: rgba(17, 29, 46, 0.95);
+  backdrop-filter: blur(12px);
+  border-color: var(--border-strong);
+}
+
+/* ==========================================================================
+ * OVERVIEW WINTER EDITION 2027 HERO & DIGITAL COUNTDOWN
+ * ========================================================================== */
+.winter-hero {
+  position: relative;
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(125, 211, 252, 0.28);
+  background:
+    radial-gradient(circle at 12% 18%, rgba(125, 211, 252, 0.16), transparent 46%),
+    radial-gradient(circle at 86% 24%, rgba(167, 139, 250, 0.16), transparent 50%),
+    linear-gradient(135deg, rgba(11, 18, 32, 0.95) 0%, rgba(17, 29, 46, 0.92) 55%, rgba(13, 22, 37, 0.96) 100%);
+  padding: 20px 24px;
+  margin-bottom: 18px;
+  overflow: hidden;
+  box-shadow: inset 0 1px 0 rgba(248, 250, 252, 0.08), var(--shadow-md);
+}
+
+.winter-hero.is-collapsed {
+  padding: 12px 18px;
+}
+
+.winter-hero.is-collapsed .winter-hero-body {
+  display: none;
+}
+
+.winter-hero-bg-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.65;
+}
+
+.winter-hero-inner {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.winter-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.winter-hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #7DD3FC;
+  text-transform: uppercase;
+}
+
+.winter-hero-pill {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(234, 200, 121, 0.14);
+  border: 1px solid rgba(234, 200, 121, 0.35);
+  color: #EAC879;
+  font-size: 10px;
+}
+
+.winter-hero-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  flex-wrap: wrap;
+}
+
+.winter-hero-copy {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.winter-hero-title {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: #F8FAFC;
+  line-height: 1.25;
+}
+
+.winter-hero-sub {
+  margin-top: 5px;
+  font-size: 13px;
+  color: #CBD5E1;
+  max-width: 560px;
+}
+
+/* Segmented Digital 2027 Countdown Clock */
+.winter-countdown-box {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.winter-countdown-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #94A3B8;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.winter-countdown-grid {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.winter-cd-unit {
+  min-width: 58px;
+  padding: 8px 10px;
+  border-radius: var(--radius-md);
+  background: rgba(6, 11, 20, 0.78);
+  border: 1px solid rgba(125, 211, 252, 0.25);
+  box-shadow: inset 0 1px 0 rgba(248, 250, 252, 0.06);
+  text-align: center;
+}
+
+.winter-cd-val {
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: #F8FAFC;
+  font-variant-numeric: tabular-nums;
+}
+
+.winter-cd-name {
+  margin-top: 2px;
+  font-size: 10px;
+  font-weight: 500;
+  color: #7DD3FC;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.winter-cd-celebrate {
+  padding: 10px 18px;
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, rgba(234, 200, 121, 0.18), rgba(167, 139, 250, 0.18));
+  border: 1px solid rgba(234, 200, 121, 0.48);
+  color: #F8FAFC;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+}
+
+/* Seasonal Loading Spinner */
+html[data-season="winter"] .winter-loading-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #7DD3FC;
+}
+
+@keyframes winterSlowSpin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+.winter-spin-svg {
+  animation: winterSlowSpin 8s linear infinite;
+}
+
+/* Appearance Settings Controls */
+.winter-pref-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.winter-mode-card {
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-input);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 150ms ease, background 150ms ease;
+}
+
+.winter-mode-card.is-selected {
+  border-color: #7DD3FC;
+  background: rgba(125, 211, 252, 0.1);
+}
+
+.winter-mode-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.winter-mode-desc {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+/* Reduced Motion & Performance Mode */
+@media (prefers-reduced-motion: reduce) {
+  .winter-aurora-ribbon,
+  .winter-lights-strip .w-bulb,
+  .winter-spin-svg {
+    animation: none !important;
+  }
+}
+
+html[data-winter-anim="off"] .winter-aurora-ribbon,
+html[data-winter-anim="off"] .winter-lights-strip .w-bulb,
+html[data-winter-anim="off"] .winter-spin-svg,
+html[data-winter-perf="on"] .winter-aurora-ribbon,
+html[data-winter-perf="on"] .winter-lights-strip .w-bulb {
+  animation: none !important;
+}
+
+html[data-winter-perf="on"] .sidebar,
+html[data-season="winter"][data-winter-perf="on"] .topbar,
+html[data-season="winter"][data-winter-perf="on"] .kpi-card,
+html[data-season="winter"][data-winter-perf="on"] .panel {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* Responsive Breakpoints (Mobile -> 4K) */
+@media (max-width: 760px) {
+  .winter-hero {
+    padding: 15px 16px;
+  }
+  .winter-hero-title {
+    font-size: 17px;
+  }
+  .winter-countdown-box {
+    align-items: flex-start;
+    width: 100%;
+  }
+  .winter-countdown-grid {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .winter-cd-unit {
+    min-width: 0;
+    padding: 7px 4px;
+  }
+  .winter-cd-val {
+    font-size: 17px;
+  }
+  .winter-pref-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Privacy Policy • Yukiora Music Bot (yukiora.xyz)</title>
+    <link rel="canonical" href="https://yukiora.xyz/music-privacy">
+    
+    <!-- Open Graph / Meta -->
+    <meta property="og:title" content="Privacy Policy • Yukiora Music Bot">
+    <meta property="og:description" content="Official Privacy Policy and Data Protection declaration for Yukiora Music Discord Bot (ID: 1568949690559369297).">
+    <meta property="og:url" content="https://yukiora.xyz/music-privacy">
+    <meta property="og:type" content="website">
+    <meta name="theme-color" content="#06b6d4">
+    <link rel="icon" type="image/png" href="https://cdn.discordapp.com/emojis/1325816912386981909.png">
+
+    <style>
+        :root {
+            --bg-primary: #0a0e17;
+            --bg-secondary: #111827;
+            --bg-card: #162032;
+            --accent-cyan: #06b6d4;
+            --accent-pink: #ec4899;
+            --accent-purple: #8b5cf6;
+            --accent-green: #10b981;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border-color: rgba(6, 182, 212, 0.25);
+            --gradient: linear-gradient(135deg, #06b6d4 0%, #ec4899 100%);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-primary);
+            color: var(--text-main);
+            line-height: 1.75;
+            padding: 40px 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            max-width: 900px;
+            width: 100%;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 48px;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(10px);
+        }
+
+        .header {
+            text-align: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            padding-bottom: 32px;
+            margin-bottom: 36px;
+        }
+
+        .badge {
+            display: inline-block;
+            background: rgba(6, 182, 212, 0.15);
+            color: #38bdf8;
+            border: 1px solid rgba(6, 182, 212, 0.3);
+            padding: 6px 18px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            margin-bottom: 16px;
+        }
+
+        h1 {
+            font-size: 32px;
+            font-weight: 800;
+            background: var(--gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 12px;
+        }
+
+        .domain-tag {
+            color: var(--accent-cyan);
+            font-weight: 600;
+        }
+
+        .last-updated {
+            color: var(--text-muted);
+            font-size: 14px;
+        }
+
+        .lang-switch {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 18px;
+        }
+
+        .lang-btn {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #cbd5e1;
+            padding: 6px 14px;
+            border-radius: 8px;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            transition: all 0.2s;
+        }
+
+        .lang-btn.active, .lang-btn:hover {
+            background: rgba(6, 182, 212, 0.2);
+            border-color: #06b6d4;
+            color: #fff;
+        }
+
+        .bot-meta-card {
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 12px;
+            padding: 16px 20px;
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            font-size: 13.5px;
+        }
+
+        .bot-meta-card span b {
+            color: #38bdf8;
+        }
+
+        .highlight-box {
+            background: rgba(16, 185, 129, 0.08);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+            border-radius: 12px;
+            padding: 16px 20px;
+            margin: 20px 0;
+            color: #a7f3d0;
+            font-size: 14.5px;
+        }
+
+        .section {
+            margin-bottom: 32px;
+            background: rgba(22, 32, 50, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 14px;
+            padding: 24px;
+        }
+
+        h2 {
+            font-size: 20px;
+            color: #fff;
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        h2::before {
+            content: '';
+            display: inline-block;
+            width: 4px;
+            height: 20px;
+            background: var(--gradient);
+            border-radius: 2px;
+        }
+
+        p {
+            color: #cbd5e1;
+            margin-bottom: 12px;
+            font-size: 15px;
+        }
+
+        ul {
+            list-style: none;
+            padding-left: 0;
+            margin-bottom: 12px;
+        }
+
+        li {
+            position: relative;
+            padding-left: 24px;
+            margin-bottom: 10px;
+            color: #cbd5e1;
+            font-size: 14.5px;
+        }
+
+        li::before {
+            content: '✓';
+            position: absolute;
+            left: 8px;
+            color: var(--accent-cyan);
+            font-weight: bold;
+            font-size: 14px;
+        }
+
+        .footer {
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            padding-top: 28px;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 13.5px;
+        }
+
+        .links {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 20px;
+            margin-top: 14px;
+        }
+
+        .links a {
+            color: var(--accent-cyan);
+            text-decoration: none;
+            font-weight: 500;
+            transition: color 0.2s;
+        }
+
+        .links a:hover {
+            color: #fff;
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <span class="badge">Privacy & Data Protection</span>
+            <h1>Privacy Policy (Gizlilik Politikası)</h1>
+            <p class="last-updated">
+                Application: <span class="domain-tag">Yukiora Music</span> • ID: <span class="domain-tag">1568949690559369297</span> • Host: <span class="domain-tag">https://yukiora.xyz</span>
+            </p>
+            <div class="lang-switch">
+                <a href="#en" class="lang-btn active">English</a>
+                <a href="#tr" class="lang-btn">Türkçe</a>
+            </div>
+        </div>
+
+        <div class="bot-meta-card">
+            <div>🤖 <b>Application Name:</b> Yukiora Music</div>
+            <div>🆔 <b>Application ID:</b> 1568949690559369297</div>
+            <div>🛡️ <b>Compliance:</b> GDPR, KVKK & Discord Developer Policy</div>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- ENGLISH SECTION (DISCORD VERIFICATION)      -->
+        <!-- ========================================== -->
+        <div id="en">
+            <div class="highlight-box">
+                🛡️ <strong>Zero Voice Recording Commitment:</strong> Yukiora Music operates exclusively as an audio player (transmitter). We DO NOT record, store, listen to, transcribe, or process voice or microphone communications under any circumstance.
+            </div>
+
+            <div class="section">
+                <h2>1. Introduction</h2>
+                <p>
+                    This Privacy Policy outlines how <strong>Yukiora Music</strong> (Application ID: <code>1568949690559369297</code>, hosted at <a href="https://yukiora.xyz" style="color:#38bdf8; text-decoration:none;">https://yukiora.xyz</a>) handles user data. We take user privacy seriously and adhere strictly to the Discord Developer Terms of Service and Discord Developer Policy.
+                </p>
+            </div>
+
+            <div class="section">
+                <h2>2. Data We Collect & Process</h2>
+                <p>To provide music playback and queue services, Yukiora Music only processes the following minimal, non-sensitive data:</p>
+                <ul>
+                    <li><strong>Discord Guild ID & Voice Channel ID:</strong> Used solely to allow the bot to establish a voice gateway connection to the designated channel.</li>
+                    <li><strong>Requester Discord User ID & Display Name:</strong> Used temporarily to display who requested a track in the queue list.</li>
+                    <li><strong>Audio Queries / URLs:</strong> Text keywords or links (YouTube, Spotify) submitted via chat commands or the web dashboard to resolve audio streams.</li>
+                    <li><strong>Playback Settings:</strong> Temporary session volume level, repeat mode, and 24/7 continuous playback toggle.</li>
+                </ul>
+            </div>
+
+            <div class="section">
+                <h2>3. Data We NEVER Collect</h2>
+                <p>Yukiora Music respects user privacy and enforces technical barriers against invasive data collection:</p>
+                <ul>
+                    <li><strong>NO Voice / Microphone Audio:</strong> We never record, process, eavesdrop on, or store user voice chats.</li>
+                    <li><strong>NO Message Content:</strong> We do not read, log, or store chat messages outside of specific music bot commands.</li>
+                    <li><strong>NO Personal Credentials:</strong> We never request, collect, or store personal passwords, credit card information, or phone numbers.</li>
+                    <li><strong>NO IP Addresses:</strong> Discord bot interactions do not expose or store user IP addresses.</li>
+                </ul>
+            </div>
+
+            <div class="section">
+                <h2>4. Data Storage & Retention (Ephemeral Memory)</h2>
+                <p>
+                    All queue items, requester metadata, and playback states are stored <strong>strictly in volatile random-access memory (RAM)</strong> during the active music session. 
+                </p>
+                <p>
+                    <strong>Automatic Deletion:</strong> The moment playback completes, the queue is cleared, or the bot disconnects from the voice channel, all related session data is immediately purged from memory. No audio files or personal playback histories are written to permanent disks or external databases.
+                </p>
+            </div>
+
+            <div class="section">
+                <h2>5. Third-Party Sharing</h2>
+                <p>
+                    We <strong>NEVER</strong> sell, monetize, rent, or share user data with advertisers, third-party brokers, or external entities. Audio streaming requests interact only with standard public streaming APIs (such as YouTube and Spotify metadata endpoints) solely to fetch audio streams requested by the user.
+                </p>
+            </div>
+
+            <div class="section">
+                <h2>6. User Rights & Data Deletion (GDPR & KVKK)</h2>
+                <p>
+                    Under European GDPR and Turkish KVKK regulations, users have the right to request the deletion of any transient data. Because all music queue data is purged when a session ends or when the <code>stop</code> / <code>clear</code> command is executed, users have instantaneous control over their data at all times.
+                </p>
+            </div>
+
+            <div class="section">
+                <h2>7. Contact & Privacy Inquiries</h2>
+                <p>
+                    If you have questions or concerns about this Privacy Policy or data processing practices, please reach out to our team at <a href="https://yukiora.xyz" style="color:#38bdf8;">https://yukiora.xyz</a> or join our official Discord community.
+                </p>
+            </div>
+        </div>
+
+        <hr style="border:0; border-top:1px solid rgba(255,255,255,0.08); margin: 40px 0;">
+
+        <!-- ========================================== -->
+        <!-- TÜRKÇE BÖLÜM (TR)                          -->
+        <!-- ========================================== -->
+        <div id="tr">
+            <div class="section">
+                <h2>Türkçe: 1. Gizlilik Bildirimi</h2>
+                <p>
+                    <strong>Yukiora Music</strong> botu (Uygulama ID: <code>1568949690559369297</code>, <a href="https://yukiora.xyz" style="color:#38bdf8; text-decoration:none;">yukiora.xyz</a>), kullanıcıların gizliliğine ve KVKK / GDPR ilkelerine tam uyumlu olarak geliştirilmiştir.
+                </p>
+            </div>
+
+            <div class="section">
+                <h2>Türkçe: 2. Ses Kaydı Yapılmaz (Kesin Taahhüt)</h2>
+                <p>
+                    Yukiora Music bir ses alıcısı değil, yalnızca tek yönlü ses vericisidir. <strong>Kullanıcıların sesli kanallardaki mikrofon konuşmaları kesinlikle dinlenmez, kaydedilmez, işlenmez veya üçüncü kişilerle paylaşılmaz.</strong>
+                </p>
+            </div>
+
+            <div class="section">
+                <h2>Türkçe: 3. Veri Saklama ve Silme</h2>
+                <p>
+                    Şarkı istekleri ve kuyruk bilgileri kalıcı veritabanında değil, yalnızca aktif oturum süresince botun geçici RAM belleğinde tutulur. Şarkı bittiğinde veya bot odadan ayrıldığında tüm veriler bellekten anında silinir.
+                </p>
+            </div>
+        </div>
+
+        <div class="footer">
+            <p>© 2026 Yukiora Tech • Yukiora Music Bot (yukiora.xyz). All rights reserved.</p>
+            <div class="links">
+                <a href="https://yukiora.xyz/music-privacy">Music Privacy Policy</a>
+                <a href="https://yukiora.xyz/music-terms">Music Terms of Service</a>
+                <a href="https://yukiora.xyz/privacy">General Privacy</a>
+                <a href="https://yukiora.xyz/terms">General Terms</a>
+                <a href="https://yukiora.xyz">Dashboard</a>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

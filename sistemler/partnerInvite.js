@@ -1,0 +1,7 @@
+'use strict';
+const { id, text, PartnerCoreError } = require('./partnerCoreModel');
+const INVITE=/\b(?:https?:\/\/)?(?:www\.)?(?:discord\.gg|discord(?:app)?\.com\/invite)\/([A-Za-z0-9-]{2,100})(?:\?[\w=&-]+)?\b/i;
+function extract(textValue){ const match=String(textValue||'').match(INVITE); if(!match) throw new PartnerCoreError('INVITE_MISSING','Partner metninde geçerli bir Discord daveti bulunamadı.'); return {code:match[1],url:`https://discord.gg/${match[1]}`}; }
+function normalize(result,invite){ if(!result||result.valid!==true) throw new PartnerCoreError('INVITE_INVALID','Discord daveti geçersiz.'); const guild=result.guild||{}; return { inviteUrl:invite.url,inviteCode:invite.code,targetGuildId:id(String(guild.id),'Davet Guild ID'),targetGuildName:text(String(guild.name||''),'Davet sunucu adı',100),metadata:{uses:Number.isSafeInteger(result.uses)?result.uses:null,expiresAt:result.expiresAt||null} }; }
+async function validateAdvertisement(partnerText, verifier){ const invite=extract(partnerText); if(!verifier||typeof verifier.verify!=='function') throw new PartnerCoreError('INVITE_UNAVAILABLE','Davet doğrulama servisi hazır değil.'); try{return normalize(await verifier.verify(invite.code),invite);}catch(error){ if(error instanceof PartnerCoreError) throw error; if(error?.code==='INVITE_INVALID') throw new PartnerCoreError('INVITE_INVALID','Discord daveti geçersiz.'); throw new PartnerCoreError('INVITE_UNAVAILABLE','Davet doğrulaması şu anda tamamlanamadı.'); } }
+module.exports={extract,normalize,validateAdvertisement};

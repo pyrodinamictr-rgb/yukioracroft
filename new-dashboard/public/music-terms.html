@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terms of Service • Yukiora Music Bot (yukiora.xyz)</title>
+    <link rel="canonical" href="https://yukiora.xyz/music-terms">
+    
+    <!-- Open Graph / Meta -->
+    <meta property="og:title" content="Terms of Service • Yukiora Music Bot">
+    <meta property="og:description" content="Official Terms of Service for Yukiora Music Discord Bot (ID: 1568949690559369297).">
+    <meta property="og:url" content="https://yukiora.xyz/music-terms">
+    <meta property="og:type" content="website">
+    <meta name="theme-color" content="#ec4899">
+    <link rel="icon" type="image/png" href="https://cdn.discordapp.com/emojis/1325816912386981909.png">
+
+    <style>
+        :root {
+            --bg-primary: #0a0e17;
+            --bg-secondary: #111827;
+            --bg-card: #162032;
+            --accent-pink: #ec4899;
+            --accent-purple: #8b5cf6;
+            --accent-cyan: #06b6d4;
+            --text-main: #f8fafc;
+            --text-muted: #94a3b8;
+            --border-color: rgba(236, 72, 153, 0.25);
+            --gradient: linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg-primary);
+            color: var(--text-main);
+            line-height: 1.75;
+            padding: 40px 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            max-width: 900px;
+            width: 100%;
+            background: var(--bg-secondary);
+            border: 1px solid var(--border-color);
+            border-radius: 20px;
+            padding: 48px;
+            box-shadow: 0 25px 60px rgba(0, 0, 0, 0.6);
+            backdrop-filter: blur(10px);
+        }
+
+        .header {
+            text-align: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            padding-bottom: 32px;
+            margin-bottom: 36px;
+        }
+
+        .badge {
+            display: inline-block;
+            background: rgba(236, 72, 153, 0.15);
+            color: #f472b6;
+            border: 1px solid rgba(236, 72, 153, 0.3);
+            padding: 6px 18px;
+            border-radius: 999px;
+            font-size: 13px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.06em;
+            margin-bottom: 16px;
+        }
+
+        h1 {
+            font-size: 32px;
+            font-weight: 800;
+            background: var(--gradient);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 12px;
+        }
+
+        .domain-tag {
+            color: var(--accent-pink);
+            font-weight: 600;
+        }
+
+        .last-updated {
+            color: var(--text-muted);
+            font-size: 14px;
+        }
+
+        .lang-switch {
+            display: flex;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 18px;
+        }
+
+        .lang-btn {
+            background: rgba(255, 255, 255, 0.06);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: #cbd5e1;
+            padding: 6px 14px;
+            border-radius: 8px;
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            transition: all 0.2s;
+        }
+
+        .lang-btn.active, .lang-btn:hover {
+            background: rgba(236, 72, 153, 0.2);
+            border-color: #ec4899;
+            color: #fff;
+        }
+
+        .bot-meta-card {
+            background: rgba(0, 0, 0, 0.35);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 12px;
+            padding: 16px 20px;
+            margin-bottom: 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            font-size: 13.5px;
+        }
+
+        .bot-meta-card span b {
+            color: #f472b6;
+        }
+
+        .section {
+            margin-bottom: 32px;
+            background: rgba(22, 32, 50, 0.5);
+            border: 1px solid rgba(255, 255, 255, 0.06);
+            border-radius: 14px;
+            padding: 24px;
+        }
+
+        h2 {
+            font-size: 20px;
+            color: #fff;
+            margin-bottom: 14px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+
+        h2::before {
+            content: '';
+            display: inline-block;
+            width: 4px;
+            height: 20px;
+            background: var(--gradient);
+            border-radius: 2px;
+        }
+
+        p {
+            color: #cbd5e1;
+            margin-bottom: 12px;
+            font-size: 15px;
+        }
+
+        ul {
+            list-style: none;
+            padding-left: 0;
+            margin-bottom: 12px;
+        }
+
+        li {
+            position: relative;
+            padding-left: 24px;
+            margin-bottom: 10px;
+            color: #cbd5e1;
+            font-size: 14.5px;
+        }
+
+        li::before {
+            content: '•';
+            position: absolute;
+            left: 8px;
+            color: var(--accent-pink);
+            font-size: 18px;
+            line-height: 1;
+        }
+
+        .footer {
+            border-top: 1px solid rgba(255, 255, 255, 0.08);
+            padding-top: 28px;
+            text-align: center;
+            color: var(--text-muted);
+            font-size: 13.5px;
+        }
+
+        .links {
+            display: flex;
+            justify-content: center;
+            flex-wrap: wrap;
+            gap: 20px;
+            margin-top: 14px;
+        }
+
+        .links a {
+            color: var(--accent-pink);
+            text-decoration: none;
+            font-weight: 500;
+            transition: color 0.2s;
+        }
+
+        .links a:hover {
+            color: #fff;
+            text-decoration: underline;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <span class="badge">Official Legal Document</span>
+            <h1>Terms of Service (Hizmet Koşulları)</h1>
+            <p class="last-updated">
+                Application: <span class="domain-tag">Yukiora Music</span> • ID: <span class="domain-tag">1568949690559369297</span> • Host: <span class="domain-tag">https://yukiora.xyz</span>
+            </p>
+            <div class="lang-switch">
+                <a href="#en" class="lang-btn active">English</a>
+                <a href="#tr" class="lang-btn">Türkçe</a>
+            </div>
+        </div>
+
+        <div class="bot-meta-card">
+            <div>🤖 <b>Application Name:</b> Yukiora Music</div>
+            <div>🆔 <b>Application ID:</b> 1568949690559369297</div>
+            <div>🌐 <b>Official Website:</b> <a href="https://yukiora.xyz" style="color:#f472b6; text-decoration:none;">yukiora.xyz</a></div>
+        </div>
+
+        <!-- ========================================== -->
+        <!-- ENGLISH SECTION (DISCORD VERIFICATION)      -->
+        <!-- ========================================== -->
+        <div id="en">
+            <div class="section">
+                <h2>1. Acceptance of Terms</h2>
+                <p>
+                    By inviting, adding, or using <strong>Yukiora Music</strong> (Application ID: <code>1568949690559369297</code>, accessible via <a href="https://yukiora.xyz" style="color:#f472b6; text-decoration:none;">https://yukiora.xyz</a>) in your Discord server, or by interacting with its text commands and web control panel, you agree to be bound by these Terms of Service, our Privacy Policy, Discord's Terms of Service (<a href="https://discord.com/terms" target="_blank" style="color:#38bdf8;">https://discord.com/terms</a>), and Discord's Community Guidelines. If you do not agree, do not invite or use the Application.
+                </p>
+            </div>
+
+            <div class="section">
+                <h2>2. Scope of Services</h2>
+                <p><strong>Yukiora Music</strong> provides audio streaming and playback automation designed exclusively for Discord communities, including:</p>
+                <ul>
+                    <li>Real-time audio streaming from publicly available sources (YouTube, Spotify metadata resolution, and Turkish live radio broadcasts).</li>
+                    <li>Live music playback controls: Play, Pause, Resume, Skip, Replay, Stop, Volume adjustment, Queue shuffle, Loop modes (Off, Single, Queue), and 24/7 continuous radio mode.</li>
+                    <li>Web Dashboard synchronization via <a href="https://yukiora.xyz" style="color:#f472b6;">https://yukiora.xyz</a> allowing authorized server managers to view queue status and control playback.</li>
+                </ul>
+            </div>
+
+            <div class="section">
+                <h2>3. Acceptable Use Policy</h2>
+                <p>When using Yukiora Music, you agree NOT to:</p>
+                <ul>
+                    <li>Use the bot to transmit, share, or broadcast harmful, unlawful, abusive, harassing, defamatory, or obscene content violating Discord's Community Guidelines.</li>
+                    <li>Attempt to disrupt, overload, reverse-engineer, exploit, or launch denial-of-service (DoS/DDoS) attacks against our servers, Discord Gateway, or the web API.</li>
+                    <li>Bypass, spoof, or circumvent any rate limits, security shields, or access controls implemented in the bot or web panel.</li>
+                    <li>Use the service for commercial audio rebroadcasting or in any manner contrary to applicable laws and intellectual property rights.</li>
+                </ul>
+                <p>Violation of these rules will result in immediate termination of service and permanent blacklisting of the offending user or server.</p>
+            </div>
+
+            <div class="section">
+                <h2>4. Intellectual Property & Third-Party Services</h2>
+                <p>
+                    Yukiora Music does NOT claim ownership of any musical tracks, videos, or audio streams played through the service. All rights, trademarks, and copyrights belong to their respective content creators, broadcasters, and artists. Audio streams are resolved on-the-fly and streamed strictly in volatile, transient memory (RAM) with no permanent copy or redistribution.
+                </p>
+            </div>
+
+            <div class="section">
+                <h2>5. Zero Audio Eavesdropping Guarantee</h2>
+                <p>
+                    <strong>Yukiora Music is strictly an audio transmitter.</strong> The bot does NOT listen to, monitor, eavesdrop on, process, record, transcribe, or store any microphone or voice communication from users in the voice channels. Voice channel connectivity is 100% output-only.
+                </p>
+            </div>
+
+            <div class="section">
+                <h2>6. Availability & Disclaimer of Warranty</h2>
+                <p>
+                    The service is provided on an <strong>"AS IS"</strong> and <strong>"AS AVAILABLE"</strong> basis without warranties of any kind. While we maintain a 24/7 watchdog architecture, we cannot guarantee uninterrupted service due to potential third-party API changes (e.g., YouTube, Discord Gateway, network latency). We reserve the right to modify, suspend, or terminate service at any time.
+                </p>
+            </div>
+
+            <div class="section">
+                <h2>7. Contact & Support</h2>
+                <p>
+                    If you have questions regarding these Terms, please contact our development team via the official web dashboard at <a href="https://yukiora.xyz" style="color:#f472b6;">https://yukiora.xyz</a> or through our official Discord support server.
+                </p>
+            </div>
+        </div>
+
+        <hr style="border:0; border-top:1px solid rgba(255,255,255,0.08); margin: 40px 0;">
+
+        <!-- ========================================== -->
+        <!-- TÜRKÇE BÖLÜM (TR)                          -->
+        <!-- ========================================== -->
+        <div id="tr">
+            <div class="section">
+                <h2>Türkçe: 1. Koşulların Kabulü</h2>
+                <p>
+                    <strong>Yukiora Music</strong> botunu (Uygulama ID: <code>1568949690559369297</code>, <a href="https://yukiora.xyz" style="color:#f472b6; text-decoration:none;">yukiora.xyz</a>) sunucunuza ekleyerek veya komutlarını kullanarak bu Hizmet Koşullarını ve Discord Hizmet Şartlarını kabul etmiş sayılırsınız. Şartları kabul etmiyorsanız botu sunucunuzdan çıkarınız.
+                </p>
+            </div>
+
+            <div class="section">
+                <h2>Türkçe: 2. Hizmet Kapsamı ve Ses Gizliliği</h2>
+                <p>
+                    Yukiora Music; YouTube, Spotify ve popüler canlı Türkçe radyoları Discord ses kanallarına yüksek kalitede ileten bir müzik motorudur. <strong>Bot kesinlikle kullanıcı seslerini dinlemez, kaydetmez veya saklamaz; ses bağlantısı sadece tek yönlü müzik çıkışından ibarettir.</strong>
+                </p>
+            </div>
+
+            <div class="section">
+                <h2>Türkçe: 3. İletişim</h2>
+                <p>
+                    Tüm soru ve destek talepleriniz için <a href="https://yukiora.xyz" style="color:#f472b6;">https://yukiora.xyz</a> resmi sitemizden veya Discord sunucumuzdan bizlere ulaşabilirsiniz.
+                </p>
+            </div>
+        </div>
+
+        <div class="footer">
+            <p>© 2026 Yukiora Tech • Yukiora Music Bot (yukiora.xyz). All rights reserved.</p>
+            <div class="links">
+                <a href="https://yukiora.xyz/music-terms">Music Terms of Service</a>
+                <a href="https://yukiora.xyz/music-privacy">Music Privacy Policy</a>
+                <a href="https://yukiora.xyz/terms">General Terms</a>
+                <a href="https://yukiora.xyz/privacy">General Privacy</a>
+                <a href="https://yukiora.xyz">Dashboard</a>
+            </div>
+        </div>
+    </div>
+</body>
+</html>

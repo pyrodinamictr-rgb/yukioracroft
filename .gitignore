@@ -1,0 +1,72 @@
+# Ortam Değişkenleri ve Gizli Anahtarlar
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cert
+*.pfx
+
+# Bağımlılıklar ve Node
+node_modules/
+package-lock.json
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Veritabanı ve Çalışma Zamanı Verileri
+database/tmp/
+database/data/
+data/*.db
+data/*.db-journal
+data/*.db-wal
+data/*.db-shm
+data/token*
+*.sql
+logs/
+*.log
+test_bot_out.txt
+test_out.txt
+
+# Yedek, Cache ve Arşiv Dosyaları
+backups/
+temp_emoji_cache/
+new-dashboard/node_modules/
+approved_upload_queue.json
+discovered_candidates_meta.json
+existing-emoji-registry.json
+application-emojis-backup.json
+*.zip
+*.tar.gz
+*.rar
+*.7z
+
+# İşletim Sistemi ve IDE Dosyaları
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+scratch/
+
+# Global SQLite & Backup DB exclusions
+*.db
+*.db-*
+*.db.bak
+*.sqlite
+*.sqlite3
+*.bak
+
+# Public Repo Hardening — keep only core systems, commands, events, dashboard & tests
+*.bat
+*.vbs
+*.sh
+*.txt
+*.md
+!README.md
+database/
+data/
+scripts/
+emoji-migration-plan.json
+emoji-usage-map.json
+rolbilgi.gif
+seviyeavantajları.gif

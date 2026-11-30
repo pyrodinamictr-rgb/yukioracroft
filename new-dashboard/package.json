@@ -1,0 +1,12 @@
+{
+  "name": "yukiora-new-dashboard",
+  "version": "1.0.0",
+  "description": "Yukiora Monolith Horizon OS - Next-Gen Autonomous Discord Bot Control Hub",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}

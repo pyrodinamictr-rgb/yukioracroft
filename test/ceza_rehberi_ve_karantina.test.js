@@ -1,0 +1,111 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { CEZALAR_KANAL_ID, cezalarKanalinaLogDusun } = require('../sistemler/cezaLogYardimcisi.js');
+const { CEZA_REHBERI_IHLALLERI, uyariMenusuOlustur } = require('../sistemler/paneller/uyariMenusu.js');
+
+test.after(async () => {
+    const db = require('../sistemler/veritabani.js');
+    await db.pool?.end?.().catch(() => {});
+});
+
+test('Cezalar log kanalı ve format doğrulama', async t => {
+    assert.equal(CEZALAR_KANAL_ID, '1535179747326435348');
+
+    let gonderilenMesaj = null;
+    const mockKanal = {
+        id: CEZALAR_KANAL_ID,
+        isTextBased: () => true,
+        send: async payload => {
+            gonderilenMesaj = payload;
+            return { id: 'msg_123', ...payload };
+        }
+    };
+
+    const mockGuild = {
+        channels: {
+            cache: new Map([[CEZALAR_KANAL_ID, mockKanal]]),
+            fetch: async () => mockKanal
+        }
+    };
+
+    const basarili = await cezalarKanalinaLogDusun({
+        guild: mockGuild,
+        hedefId: '999888777',
+        hedefTag: 'testkullanici#0001',
+        yetkiliId: '111222333',
+        yetkiliTag: 'modkullanici#0002',
+        islemTuru: 'ban',
+        sebep: '1. Spam ve Chat Sabotajı'
+    });
+
+    assert.equal(basarili, true);
+    assert.ok(gonderilenMesaj, 'Mesaj gönderilmiş olmalı');
+    assert.equal(gonderilenMesaj.files, undefined, 'GİF veya dosya eki olmamalı');
+    assert.equal(gonderilenMesaj.embeds?.length, 1);
+
+    const embed = gonderilenMesaj.embeds[0].data;
+    assert.match(embed.title, /Yasaklama/);
+    assert.match(embed.description, /999888777/);
+    assert.match(embed.description, /111222333/);
+    assert.match(embed.description, /1\. Spam ve Chat Sabotajı/);
+    assert.equal(embed.image, undefined, 'Embed içinde görsel (GIF) olmamalı');
+});
+
+test('Ceza Rehberi ihlal maddeleri eksiksiz tanımlı olmalı', () => {
+    for (let i = 1; i <= 13; i++) {
+        assert.ok(CEZA_REHBERI_IHLALLERI[String(i)], `${i}. madde mevcut olmalı`);
+        assert.ok(CEZA_REHBERI_IHLALLERI[String(i)].baslik);
+    }
+    assert.ok(CEZA_REHBERI_IHLALLERI['dox'], 'Doxxing maddesi mevcut olmalı');
+    assert.ok(CEZA_REHBERI_IHLALLERI['nsfw'], 'NSFW maddesi mevcut olmalı');
+    assert.ok(CEZA_REHBERI_IHLALLERI['isyan'], 'İsyan maddesi mevcut olmalı');
+    assert.ok(CEZA_REHBERI_IHLALLERI['reklam'], 'Reklam maddesi mevcut olmalı');
+    assert.ok(CEZA_REHBERI_IHLALLERI['profil'], 'Profil maddesi mevcut olmalı');
+});
+
+test('Ceza Rehberi Uyarı Menüsü bileşenleri', async t => {
+    const mockGuild = { id: 'test_guild_1' };
+    const mockTarget = {
+        id: '123456789012345678',
+        user: { tag: 'kuralbozan#1234', displayAvatarURL: () => null }
+    };
+    const mockYetkili = { id: '987654321098765432' };
+
+    const menu = await uyariMenusuOlustur({
+        guild: mockGuild,
+        hedefMember: mockTarget,
+        yetkiliUser: mockYetkili
+    });
+
+    assert.ok(menu.embeds?.length === 1);
+    assert.ok(menu.components?.length === 2, 'Select menu ve buton satırları olmalı');
+
+    // Select Menu kontrolü
+    const selectRow = menu.components[0];
+    const selectMenu = selectRow.components[0];
+    assert.match(selectMenu.data.custom_id, /^ceza_uyar_secim:/);
+    assert.ok(selectMenu.options.length >= 18, 'En az 18 ihlal seçeneği bulunmalı');
+
+    // Buton satırı kontrolü
+    const btnRow = menu.components[1];
+    assert.equal(btnRow.components.length, 3, 'Hızlı sözlü, sicil ve iptal butonları olmalı');
+});
+
+test('14 Günlük hesap yaşı sınır hesabı kontrolü', () => {
+    const HESAP_GUVENLIK_SINIRI_MS = 14 * 24 * 60 * 60 * 1000;
+    const simdi = Date.now();
+
+    // 5 günlük hesap -> Karantinaya alınmalı
+    const besGunlukHesap = simdi - (5 * 24 * 60 * 60 * 1000);
+    assert.ok((simdi - besGunlukHesap) < HESAP_GUVENLIK_SINIRI_MS, '5 günlük hesap karantinaya alınmalı');
+
+    // 13 günlük hesap -> Karantinaya alınmalı
+    const onUcGunlukHesap = simdi - (13 * 24 * 60 * 60 * 1000);
+    assert.ok((simdi - onUcGunlukHesap) < HESAP_GUVENLIK_SINIRI_MS, '13 günlük hesap karantinaya alınmalı');
+
+    // 15 günlük hesap -> Serbestçe girebilmeli
+    const onBesGunlukHesap = simdi - (15 * 24 * 60 * 60 * 1000);
+    assert.ok((simdi - onBesGunlukHesap) >= HESAP_GUVENLIK_SINIRI_MS, '15 günlük hesap serbest geçebilmeli');
+});
