@@ -24,9 +24,18 @@ const ODA_OLUSTURMA_ISIMLERI = [
 // O(1) arama performansı için bellek içi önbellek
 const aktifGeciciKanallar = new Set();
 const silinmekteOlanlar = new Set();
+const olusturmaKilidi = new Set(); // `${guildId}:${memberId}` eşzamanlı çift oda açılmasını önler
 const odaSahipleri = new Map(); // channelId -> sahipId
 const sonZilIstekleri = new Map(); // `${channelId}:${memberId}` -> timestamp
 let periyodikTemizleyiciBaslatildi = false;
+
+function getMuafiyetConfig(ayarlar) {
+    const jtc = ayarlar?.jtc || {};
+    return {
+        roles: Array.isArray(jtc.muafRoller) ? jtc.muafRoller.map(String) : [],
+        users: Array.isArray(jtc.muafKullanicilar) ? jtc.muafKullanicilar.map(String) : []
+    };
+}
 
 async function geciciOdaKontrolEtVeSil(channel) {
     if (!channel || !channel.id) return;
@@ -74,7 +83,8 @@ async function geciciOdaKontrolEtVeSil(channel) {
                     const [sahipRows] = await db.pool.query('SELECT sahip_id FROM gecici_ses_kanallari WHERE channel_id = ?', [channelId]);
                     if (sahipRows && sahipRows.length > 0 && sahipRows[0].sahip_id) {
                         const ozelOdaHafiza = require('../ozelOdaHafizaMotoru.js');
-                        await ozelOdaHafiza.kanaldanHafizayaKaydet(guncelKanal, sahipRows[0].sahip_id);
+                        const ayarlar = (await db.veriyiGetir(guild.id).catch(() => null)) || {};
+                        await ozelOdaHafiza.kanaldanHafizayaKaydet(guncelKanal, sahipRows[0].sahip_id, getMuafiyetConfig(ayarlar));
                     }
                 } catch (hafizaErr) {
                     console.warn('[JTC] Kapanan oda hafızaya kaydedilirken uyarı:', hafizaErr.message);
@@ -134,10 +144,10 @@ async function bosGeciciOdalariTemizle(client) {
     }
 }
 
-async function uyeOzelOdaMuafMi(guild, member) {
+async function uyeOzelOdaMuafMi(guild, member, preloadedAyarlar = null) {
     if (!guild || !member || member.user?.bot) return false;
     try {
-        const ayarlar = (await db.veriyiGetir(guild.id)) || {};
+        const ayarlar = preloadedAyarlar || (await db.veriyiGetir(guild.id)) || {};
         const jtc = ayarlar.jtc || {};
         const muafUsers = Array.isArray(jtc.muafKullanicilar) ? jtc.muafKullanicilar.map(String) : [];
         if (muafUsers.includes(String(member.id))) return true;
@@ -166,7 +176,7 @@ async function geciciOdaMi(channelId) {
     return false;
 }
 
-async function ozelOdaGuvenlikKontrolu(newChannel, member, guild) {
+async function ozelOdaGuvenlikKontrolu(newChannel, member, guild, preloadedAyarlar = null) {
     if (!newChannel || !member || member.user?.bot) return;
 
     let sahipId = odaSahipleri.get(newChannel.id);
@@ -183,10 +193,11 @@ async function ozelOdaGuvenlikKontrolu(newChannel, member, guild) {
     // Eğer odaya giren kişi oda sahibi ise engelleme
     if (!sahipId || String(member.id) === String(sahipId)) return;
 
-    // Dashboard üzerinden tanımlanan muaf rol / kullanıcı ID'si ise zil & kilit kalkanından muaf tut
-    if (await uyeOzelOdaMuafMi(guild, member)) return;
+    const ayarlar = preloadedAyarlar || (await db.veriyiGetir(guild.id)) || {};
 
-    const ayarlar = (await db.veriyiGetir(guild.id)) || {};
+    // Dashboard üzerinden tanımlanan muaf rol / kullanıcı ID'si ise zil & kilit kalkanından muaf tut
+    if (await uyeOzelOdaMuafMi(guild, member, ayarlar)) return;
+
     const zilAktif = ayarlar.jtc?.zilAktif !== false;
 
     // Kilit ve limit durumunu kontrol et
@@ -200,21 +211,11 @@ async function ozelOdaGuvenlikKontrolu(newChannel, member, guild) {
     const limitDolu = newChannel.userLimit > 0 && humanMembersCount > newChannel.userLimit;
 
     const memberOv = newChannel.permissionOverwrites?.cache?.get(member.id);
-    const isBlocked = Boolean(memberOv?.deny?.has(PermissionFlagsBits.Connect));
-    const hasMemberAllow = Boolean(memberOv?.allow?.has(PermissionFlagsBits.Connect));
+    const isMemberOverwrite = !memberOv || memberOv.type === undefined || memberOv.type === (OverwriteType?.Member ?? 1);
+    const isBlocked = Boolean(isMemberOverwrite && memberOv?.deny?.has(PermissionFlagsBits.Connect));
+    const hasMemberAllow = Boolean(isMemberOverwrite && memberOv?.allow?.has(PermissionFlagsBits.Connect));
 
-    // Rol bazlı özel izin kontrolü
-    let hasRoleAllow = false;
-    for (const [ovId, ov] of newChannel.permissionOverwrites?.cache?.entries?.() || []) {
-        if (ovId !== guild.id && member.roles.cache.has(ovId)) {
-            if (ov.allow?.has(PermissionFlagsBits.Connect)) {
-                hasRoleAllow = true;
-                break;
-            }
-        }
-    }
-
-    // Hafıza motoru kontrolü
+    // Hafıza motoru kontrolü (sadece üye bazlı izin/engeller)
     let isMemoryAllowed = false;
     let isMemoryBlocked = false;
     try {
@@ -228,15 +229,16 @@ async function ozelOdaGuvenlikKontrolu(newChannel, member, guild) {
         }
     } catch {}
 
-    const explicitAllow = hasMemberAllow || hasRoleAllow || isMemoryAllowed;
+    // Kilitli odaya YALNIZCA: Oda sahibi, Dashboard muafiyetleri (yukarıda kontrol edildi) ve oda sahibinin açık üye izni verdikleri girebilir
+    const explicitAllow = hasMemberAllow || isMemoryAllowed;
 
-    // 1. Kesin engelli kullanıcı (oda sahibi tarafından reddedilmiş/atılmış) ise her durumda çıkar
+    // 1. Kesin engelli kullanıcı (oda sahibi tarafından reddedilmiş/atılmış) ise her durumda anında çıkar
     if ((isBlocked || isMemoryBlocked) && !explicitAllow) {
         await member.voice?.disconnect('Özel oda gizlilik kalkanı: Bu odaya giriş izniniz bulunmuyor.').catch(() => null);
         return;
     }
 
-    // 2. Oda kilitli veya kişi sınırı dolu ise VE üyenin açık izni yoksa: çıkar + (açıksa) kapı zili gönder!
+    // 2. Oda kilitli veya kişi sınırı dolu ise VE üyenin açık üye izni yoksa: anında çıkar + (açıksa) kapı zili gönder!
     // NOT: Kalıcı Connect:false overwrite YAZMA; aksi halde oda sahibi kilidi açtığında üye hala engelli kalır!
     if ((isLocked || limitDolu) && !explicitAllow) {
         await member.voice?.disconnect(
@@ -247,68 +249,69 @@ async function ozelOdaGuvenlikKontrolu(newChannel, member, guild) {
 
         if (!zilAktif) return;
 
-        // 3. SPAM ÖNLEME & KAPI ZİLİ BİLDİRİMİ GÖNDER
+        // 3. SPAM ÖNLEME & KAPI ZİLİ BİLDİRİMİ (Arka planda gönder, disconnect gecikmesi yapmaz)
         const zilKey = `${newChannel.id}:${member.id}`;
         const sonZaman = sonZilIstekleri.get(zilKey) || 0;
         const simdi = Date.now();
 
         if (simdi - sonZaman > 15000) { // 15 saniyede en fazla 1 kez kart gönder
             sonZilIstekleri.set(zilKey, simdi);
+            void (async () => {
+                const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
+                const { EMOJILER, btnEmoji } = require('../emojiler.js');
 
-            const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
-            const { EMOJILER, btnEmoji } = require('../emojiler.js');
+                const zilEmbed = new EmbedBuilder()
+                    .setColor('#FFA500')
+                    .setTitle(`${EMOJILER.kalkan || '🛡️'} Özel Oda Güvenlik Kalkanı • Kapı Zili`)
+                    .setDescription(
+                        `> ${EMOJILER.rozet_uyeler || '👤'} **Giriş Yapmak İsteyen:** <@${member.id}> (\`${member.user.tag}\`)\n` +
+                        `> ${EMOJILER.kilit || '🔒'} **Güvenlik Müdahalesi:** Oda kilitli olduğu için kullanıcı **otomatik olarak sesten çıkarıldı** ve girişi kilitlendi.\n` +
+                        `> ${EMOJILER.zil || '🔔'} **Durum:** Kullanıcı odana girmek istiyor!\n\n` +
+                        `${EMOJILER.tac || '👑'} **Oda Sahibi:** Aşağıdaki butonları kullanarak bu kullanıcının odaya girmesine izin verebilirsiniz.`
+                    )
+                    .setThumbnail(member.user.displayAvatarURL({ dynamic: true }))
+                    .setFooter({ text: 'Yukiora Gizlilik Kalkanı • Yalnızca oda sahibi karar verebilir' })
+                    .setTimestamp();
 
-            const zilEmbed = new EmbedBuilder()
-                .setColor('#FFA500')
-                .setTitle(`${EMOJILER.kalkan || '🛡️'} Özel Oda Güvenlik Kalkanı • Kapı Zili`)
-                .setDescription(
-                    `> ${EMOJILER.rozet_uyeler || '👤'} **Giriş Yapmak İsteyen:** <@${member.id}> (\`${member.user.tag}\`)\n` +
-                    `> ${EMOJILER.kilit || '🔒'} **Güvenlik Müdahalesi:** Oda kilitli olduğu için kullanıcı **otomatik olarak sesten çıkarıldı** ve girişi kilitlendi.\n` +
-                    `> ${EMOJILER.zil || '🔔'} **Durum:** Kullanıcı odana girmek istiyor!\n\n` +
-                    `${EMOJILER.tac || '👑'} **Oda Sahibi:** Aşağıdaki butonları kullanarak bu kullanıcının odaya girmesine izin verebilirsiniz.`
-                )
-                .setThumbnail(member.user.displayAvatarURL({ dynamic: true }))
-                .setFooter({ text: 'Yukiora Gizlilik Kalkanı • Yalnızca oda sahibi karar verebilir' })
-                .setTimestamp();
+                const zilButonlar = new ActionRowBuilder().addComponents(
+                    new ButtonBuilder()
+                        .setCustomId(`ozeloda_kapi_onayla_${newChannel.id}_${member.id}`)
+                        .setLabel('Giriş İzni Ver & Çek')
+                        .setEmoji(btnEmoji(EMOJILER.onay || '✅'))
+                        .setStyle(ButtonStyle.Success),
+                    new ButtonBuilder()
+                        .setCustomId(`ozeloda_kapi_reddet_${newChannel.id}_${member.id}`)
+                        .setLabel('Reddet & Engelle')
+                        .setEmoji(btnEmoji(EMOJILER.ret || '❌'))
+                        .setStyle(ButtonStyle.Danger)
+                );
 
-            const zilButonlar = new ActionRowBuilder().addComponents(
-                new ButtonBuilder()
-                    .setCustomId(`ozeloda_kapi_onayla_${newChannel.id}_${member.id}`)
-                    .setLabel('Giriş İzni Ver & Çek')
-                    .setEmoji(btnEmoji(EMOJILER.onay || '✅'))
-                    .setStyle(ButtonStyle.Success),
-                new ButtonBuilder()
-                    .setCustomId(`ozeloda_kapi_reddet_${newChannel.id}_${member.id}`)
-                    .setLabel('Reddet & Engelle')
-                    .setEmoji(btnEmoji(EMOJILER.ret || '❌'))
-                    .setStyle(ButtonStyle.Danger)
-            );
+                await newChannel.send({
+                    content: `${EMOJILER.zil || '🔔'} <@${member.id}> odana girmeye çalıştı ve güvenlik kalkanı tarafından durduruldu!`,
+                    embeds: [zilEmbed],
+                    components: [zilButonlar]
+                }).catch(err => {
+                    if (err?.code !== 10003 && !err?.message?.includes('Unknown Channel')) {
+                        console.warn('[JTC Kalkan] Odaya zil bildirimi gönderilemedi:', err.message);
+                    }
+                });
 
-            await newChannel.send({
-                content: `${EMOJILER.zil || '🔔'} <@${member.id}> odana girmeye çalıştı ve güvenlik kalkanı tarafından durduruldu!`,
-                embeds: [zilEmbed],
-                components: [zilButonlar]
-            }).catch(err => {
-                if (err?.code !== 10003 && !err?.message?.includes('Unknown Channel')) {
-                    console.warn('[JTC Kalkan] Odaya zil bildirimi gönderilemedi:', err.message);
-                }
-            });
-
-            // Kullanıcıya DM bildirimi gönder
-            await member.send({
-                embeds: [
-                    new EmbedBuilder()
-                        .setColor('#ED4245')
-                        .setTitle(`${EMOJILER.kilit || '🔒'} Özel Oda Kilitli • İzin Talebiniz İletildi`)
-                        .setDescription(
-                            `**${guild.name}** sunucusundaki <#${newChannel.id}> odası kilitlidir ve gizlilik kalkanı aktiftir.\n\n` +
-                            `> ${EMOJILER.kalkan || '🛡️'} Oda sahibinin izni bulunmadığı için sesten otomatik olarak çıkarıldınız.\n` +
-                            `> ${EMOJILER.zil || '🔔'} Giriş talebiniz oda sahibine (<@${sahipId}>) iletildi. Oda sahibi izin verirse odaya katılabileceksiniz.`
-                        )
-                        .setFooter({ text: 'Yukiora Tech • Ses Odası Gizlilik Sistemi' })
-                        .setTimestamp()
-                ]
-            }).catch(() => null);
+                // Kullanıcıya DM bildirimi gönder
+                await member.send({
+                    embeds: [
+                        new EmbedBuilder()
+                            .setColor('#ED4245')
+                            .setTitle(`${EMOJILER.kilit || '🔒'} Özel Oda Kilitli • İzin Talebiniz İletildi`)
+                            .setDescription(
+                                `**${guild.name}** sunucusundaki <#${newChannel.id}> odası kilitlidir ve gizlilik kalkanı aktiftir.\n\n` +
+                                `> ${EMOJILER.kalkan || '🛡️'} Oda sahibinin izni bulunmadığı için sesten otomatik olarak çıkarıldınız.\n` +
+                                `> ${EMOJILER.zil || '🔔'} Giriş talebiniz oda sahibine (<@${sahipId}>) iletildi. Oda sahibi izin verirse odaya katılabileceksiniz.`
+                            )
+                            .setFooter({ text: 'Yukiora Tech • Ses Odası Gizlilik Sistemi' })
+                            .setTimestamp()
+                    ]
+                }).catch(() => null);
+            })();
         }
     }
 }
@@ -316,15 +319,16 @@ async function ozelOdaGuvenlikKontrolu(newChannel, member, guild) {
 module.exports = {
     id: 'jtc',
     name: 'Geçici Özel Ses Odaları (JTC)',
-    version: '1.2.0',
-    priority: 40,
+    version: '1.3.0',
+    priority: 5, // Ses odası oluşturma ve yetkisiz giriş engelleme en yüksek öncelikle çalışır
     enabled: true,
 
     async onInit(core) {
-        // Özel oda hafıza tablosunu hazırla
+        // Özel oda hafıza tablosunu hazırla ve tüm hafızayı RAM önbelleğine yükle
         try {
             const ozelOdaHafiza = require('../ozelOdaHafizaMotoru.js');
             await ozelOdaHafiza.tabloyuHazirla();
+            await ozelOdaHafiza.tumHafizayiOnbellekle();
         } catch (hErr) {
             console.warn('[JTC Modülü] Hafıza tablosu hazırlık uyarısı:', hErr.message);
         }
@@ -364,8 +368,11 @@ module.exports = {
             const oldChannel = oldState.channel;
             const newChannel = newState.channel;
 
+            // Hızlı yol: Susturma/kamera/yayın vb. kanal değiştirmeyen olaylarda 0 DB sorgusu
+            if (oldChannel?.id === newChannel?.id) return;
+
             // 1. Durum: Kullanıcı bir kanaldan ayrıldı veya başka kanala geçti -> Eski kanal geçici ve boş mu?
-            if (oldChannel && oldChannel.id !== newChannel?.id) {
+            if (oldChannel) {
                 void geciciOdaKontrolEtVeSil(oldChannel);
             }
 
@@ -381,25 +388,30 @@ module.exports = {
                 );
 
                 if (tetikleyiciMi) {
-                    const karaListeMotoru = require('../guvenlik/KaraListeMotoru.js');
-                    if (karaListeMotoru.karaListedeMi(member.id)) {
-                        await member.voice?.disconnect('Yukiora Kara Liste: Bot sistemlerine erişim engellendi.').catch(() => null);
-                        return;
-                    }
-
-                    const botMember = guild.members.me || await guild.members.fetchMe().catch(() => null);
-                    if (!botMember || !botMember.permissions.has(PermissionFlagsBits.ManageChannels) || !botMember.permissions.has(PermissionFlagsBits.MoveMembers)) {
-                        return; // Bot yetkisi yoksa sessizce çık
-                    }
+                    const lockKey = `${guild.id}:${member.id}`;
+                    if (olusturmaKilidi.has(lockKey)) return;
+                    olusturmaKilidi.add(lockKey);
 
                     try {
+                        const karaListeMotoru = require('../guvenlik/KaraListeMotoru.js');
+                        if (karaListeMotoru.karaListedeMi(member.id)) {
+                            await member.voice?.disconnect('Yukiora Kara Liste: Bot sistemlerine erişim engellendi.').catch(() => null);
+                            return;
+                        }
+
+                        const botMember = guild.members.me || await guild.members.fetchMe().catch(() => null);
+                        if (!botMember || !botMember.permissions.has(PermissionFlagsBits.ManageChannels) || !botMember.permissions.has(PermissionFlagsBits.MoveMembers)) {
+                            return; // Bot yetkisi yoksa sessizce çık
+                        }
+
                         const sahipAdi = member.displayName || member.user.username;
                         const sablon = String(ayarlar.jtc?.isimSablonu || '').trim();
                         const varsayilanKanalAdi = sablon ? sablon.replace(/\{user\}/gi, sahipAdi).slice(0, 95) : `${sahipAdi}'in Odası`;
                         const varsayilanLimit = Math.min(99, Math.max(0, Number(ayarlar.ozeloda_limit) || 0));
                         const hedefKategori = ayarlar.jtc?.kategoriId || newChannel.parentId || null;
+                        const exemptions = getMuafiyetConfig(ayarlar);
 
-                        // Hafıza Motorundan kullanıcının önceki izin ve yapılandırmasını getir
+                        // Hafıza Motorundan kullanıcının önceki izin ve yapılandırmasını getir (onInit ile RAM'de hazır)
                         const ozelOdaHafiza = require('../ozelOdaHafizaMotoru.js');
                         const hafizaVerisi = await ozelOdaHafiza.hafizadanGetir(guild.id, member.id);
                         const yapilandirma = ozelOdaHafiza.odaYapilandirmasiniDerle(
@@ -409,10 +421,10 @@ module.exports = {
                             hafizaVerisi,
                             varsayilanKanalAdi,
                             varsayilanLimit,
-                            { roles: ayarlar.jtc?.muafRoller || [], users: ayarlar.jtc?.muafKullanicilar || [] }
+                            exemptions
                         );
 
-                        // Yeni geçici ses kanalını hafıza izinleriyle oluştur (Hata durumunda güvenli yedek izinler)
+                        // Yeni geçici ses kanalını hafıza izinleriyle oluştur (Hata durumunda kilit & muafiyetleri ASLA düşürmeden güvenli mod!)
                         let yeniKanal = null;
                         try {
                             yeniKanal = await guild.channels.create({
@@ -424,108 +436,81 @@ module.exports = {
                                 reason: `JTC: ${member.user.tag} için geçici özel oda oluşturuldu${yapilandirma.hafizaUygulandi ? ' (Hafıza izinleri yüklendi)' : ''}.`
                             });
                         } catch (createErr) {
-                            console.warn('[JTC Modülü] Özel izinlerle kanal açılamadı, varsayılan izinlerle oluşturuluyor:', createErr.message);
+                            console.warn('[JTC Modülü] Özel izinlerle kanal açılamadı, kilit ve muafiyetler korunarak güvenli modda oluşturuluyor:', createErr.message);
+                            const guvenliYapi = ozelOdaHafiza.odaYapilandirmasiniDerle(
+                                guild,
+                                member,
+                                botMember,
+                                hafizaVerisi ? { ...hafizaVerisi, izinli_uyeler: [], engelli_uyeler: [] } : null,
+                                varsayilanKanalAdi,
+                                varsayilanLimit,
+                                exemptions
+                            );
                             yeniKanal = await guild.channels.create({
-                                name: yapilandirma.kanalAdi || `${sahipAdi}'in Odası`,
+                                name: guvenliYapi.kanalAdi || `${sahipAdi}'in Odası`,
                                 type: ChannelType.GuildVoice,
                                 parent: hedefKategori,
-                                userLimit: yapilandirma.userLimit || 0,
-                                permissionOverwrites: [
-                                    {
-                                        id: guild.id,
-                                        type: OverwriteType?.Role ?? 0,
-                                        allow: [PermissionFlagsBits.Speak, PermissionFlagsBits.SendMessages, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.Connect, PermissionFlagsBits.ViewChannel]
-                                    },
-                                    {
-                                        id: member.id,
-                                        type: OverwriteType?.Member ?? 1,
-                                        allow: [
-                                            PermissionFlagsBits.ManageChannels,
-                                            PermissionFlagsBits.MoveMembers,
-                                            PermissionFlagsBits.MuteMembers,
-                                            PermissionFlagsBits.DeafenMembers,
-                                            PermissionFlagsBits.Connect,
-                                            PermissionFlagsBits.Speak,
-                                            PermissionFlagsBits.ViewChannel,
-                                            PermissionFlagsBits.SendMessages,
-                                            PermissionFlagsBits.ReadMessageHistory
-                                        ]
-                                    },
-                                    {
-                                        id: botMember.id,
-                                        type: OverwriteType?.Member ?? 1,
-                                        allow: [
-                                            PermissionFlagsBits.ManageChannels,
-                                            PermissionFlagsBits.ManageRoles,
-                                            PermissionFlagsBits.MoveMembers,
-                                            PermissionFlagsBits.ViewChannel,
-                                            PermissionFlagsBits.Connect,
-                                            PermissionFlagsBits.Speak,
-                                            PermissionFlagsBits.SendMessages,
-                                            PermissionFlagsBits.ReadMessageHistory
-                                        ]
-                                    }
-                                ],
-                                reason: `JTC: ${member.user.tag} için geçici özel oda (güvenli mod) oluşturuldu.`
+                                userLimit: guvenliYapi.userLimit || 0,
+                                permissionOverwrites: guvenliYapi.permissionOverwrites,
+                                reason: `JTC: ${member.user.tag} için geçici özel oda (kilitli güvenli mod) oluşturuldu.`
                             });
                         }
 
-                        // Belleğe ve veritabanına kaydet
+                        // Önbelleğe anında kaydet ve KULLANICIYI HİÇ BEKLETMEDEN hemen yeni odaya taşı!
                         aktifGeciciKanallar.add(yeniKanal.id);
                         odaSahipleri.set(yeniKanal.id, member.id);
-                        await db.pool.query(
+
+                        const movePromise = member.voice.setChannel(yeniKanal).catch(() => {
+                            setTimeout(() => {
+                                void geciciOdaKontrolEtVeSil(yeniKanal);
+                            }, 1000).unref();
+                        });
+
+                        const dbPromise = db.pool.query(
                             'INSERT INTO gecici_ses_kanallari (guild_id, channel_id, sahip_id) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE sahip_id = VALUES(sahip_id)',
                             [guild.id, yeniKanal.id, member.id]
                         ).catch(err => console.warn('[JTC] DB kayıt uyarısı:', err.message));
 
-                        // Yeni odanın canlı durumunu hafıza motoruna anında senkronize et
-                        await ozelOdaHafiza.kanaldanHafizayaKaydet(yeniKanal, member.id);
+                        await Promise.all([movePromise, dbPromise]);
 
-                        // Kullanıcıyı yeni odaya taşı
-                        try {
-                            await member.voice.setChannel(yeniKanal);
-                        } catch {
-                            // Taşıma başarısız olursa (örneğin kullanıcı kanaldan o anda çıktıysa) odayı hemen sil
-                            setTimeout(() => {
-                                void geciciOdaKontrolEtVeSil(yeniKanal);
-                            }, 1000).unref();
-                        }
+                        // Odanın entegre sesli metin sohbetine yönetim masasını arka planda gönder (taşıma hızını etkilemez)
+                        void (async () => {
+                            try {
+                                const { panelEmbediOlustur, panelButonlariOlustur } = require('../paneller/ozelOdaPaneli.js');
+                                const { EMOJILER } = require('../emojiler.js');
+                                const embed = panelEmbediOlustur(yeniKanal, member, ayarlar);
+                                const butonlar = panelButonlariOlustur(yeniKanal);
 
-                        // Odanın entegre sesli metin sohbetine yönetim masasını gönder
-                        try {
-                            const { panelEmbediOlustur, panelButonlariOlustur } = require('../paneller/ozelOdaPaneli.js');
-                            const { EMOJILER } = require('../emojiler.js');
-                            const embed = panelEmbediOlustur(yeniKanal, member);
-                            const butonlar = panelButonlariOlustur(yeniKanal);
+                                const hafizaOzeti = [];
+                                if (hafizaVerisi?.kilitli) hafizaOzeti.push('Kapı Kilitli');
+                                if (hafizaVerisi?.gizli) hafizaOzeti.push('Hayalet Modu');
+                                if (hafizaVerisi?.kisi_limiti > 0) hafizaOzeti.push(`${hafizaVerisi.kisi_limiti} Kişi Sınırı`);
+                                if (hafizaVerisi?.izinli_uyeler?.length > 0) hafizaOzeti.push(`${hafizaVerisi.izinli_uyeler.length} Özel İzinli Üye`);
+                                if (hafizaVerisi?.engelli_uyeler?.length > 0) hafizaOzeti.push(`${hafizaVerisi.engelli_uyeler.length} Engelli Üye`);
 
-                            // Hafıza durum özeti
-                            const hafizaOzeti = [];
-                            if (hafizaVerisi?.kilitli) hafizaOzeti.push('Kapı Kilitli');
-                            if (hafizaVerisi?.gizli) hafizaOzeti.push('Hayalet Modu');
-                            if (hafizaVerisi?.kisi_limiti > 0) hafizaOzeti.push(`${hafizaVerisi.kisi_limiti} Kişi Sınırı`);
-                            if (hafizaVerisi?.izinli_uyeler?.length > 0) hafizaOzeti.push(`${hafizaVerisi.izinli_uyeler.length} Özel İzinli Üye`);
-                            if (hafizaVerisi?.engelli_uyeler?.length > 0) hafizaOzeti.push(`${hafizaVerisi.engelli_uyeler.length} Engelli Üye`);
+                                const hafizaNotu = yapilandirma.hafizaUygulandi && hafizaOzeti.length > 0
+                                    ? `\n> 💾 **Hafıza Devrede:** Önceki oda ayarların ve izinlerin otomatik olarak yüklendi! (\`${hafizaOzeti.join(' • ')}\`)`
+                                    : '';
 
-                            const hafizaNotu = yapilandirma.hafizaUygulandi && hafizaOzeti.length > 0
-                                ? `\n> 💾 **Hafıza Devrede:** Önceki oda ayarların ve izinlerin otomatik olarak yüklendi! (\`${hafizaOzeti.join(' • ')}\`)`
-                                : '';
-
-                            await yeniKanal.send({
-                                content: `${EMOJILER.parilti} Selam <@${member.id}>! Özel ses odan başarıyla hazırlandı.${hafizaNotu}\nOdanı aşağıdaki kontrol panelinden anında yönetebilirsin:`,
-                                embeds: [embed],
-                                components: butonlar
-                            });
-                        } catch (msgErr) {
-                            if (msgErr?.code !== 10003 && !msgErr?.message?.includes('Unknown Channel')) {
-                                console.warn('[JTC Modülü] Ses kanalı içine yönetim masası gönderilemedi:', msgErr.message);
+                                await yeniKanal.send({
+                                    content: `${EMOJILER.parilti} Selam <@${member.id}>! Özel ses odan başarıyla hazırlandı.${hafizaNotu}\nOdanı aşağıdaki kontrol panelinden anında yönetebilirsin:`,
+                                    embeds: [embed],
+                                    components: butonlar
+                                });
+                            } catch (msgErr) {
+                                if (msgErr?.code !== 10003 && !msgErr?.message?.includes('Unknown Channel')) {
+                                    console.warn('[JTC Modülü] Ses kanalı içine yönetim masası gönderilemedi:', msgErr.message);
+                                }
                             }
-                        }
+                        })();
                     } catch (err) {
                         console.error('[JTC Modülü] Yeni oda oluşturma hatası:', err.message);
+                    } finally {
+                        olusturmaKilidi.delete(lockKey);
                     }
-                } else if (oldChannel?.id !== newChannel.id && await geciciOdaMi(newChannel.id)) {
+                } else if (await geciciOdaMi(newChannel.id)) {
                     // 3. Durum: Kullanıcı mevcut bir geçici özel odaya katıldı (Yetkili & Gizlilik Kalkanı Kontrolü)
-                    await ozelOdaGuvenlikKontrolu(newChannel, member, guild);
+                    await ozelOdaGuvenlikKontrolu(newChannel, member, guild, ayarlar);
                 }
             }
         }
@@ -535,5 +520,6 @@ module.exports = {
 module.exports.aktifGeciciKanallar = aktifGeciciKanallar;
 module.exports.odaSahipleri = odaSahipleri;
 module.exports.uyeOzelOdaMuafMi = uyeOzelOdaMuafMi;
+module.exports.ozelOdaGuvenlikKontrolu = ozelOdaGuvenlikKontrolu;
 module.exports.geciciOdaKontrolEtVeSil = geciciOdaKontrolEtVeSil;
 module.exports.bosGeciciOdalariTemizle = bosGeciciOdalariTemizle;

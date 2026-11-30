@@ -50,6 +50,41 @@ async function tabloyuHazirla() {
 }
 
 /**
+ * Tüm kayıtlı özel oda hafıza verilerini başlangıçta RAM önbelleğine yükler.
+ */
+async function tumHafizayiOnbellekle() {
+    try {
+        await tabloyuHazirla();
+        const [rows] = await pool.query(
+            'SELECT guild_id, user_id, oda_adi, kisi_limiti, kilitli, gizli, izinli_uyeler, engelli_uyeler, guncelleme_tarihi FROM ozel_oda_hafiza'
+        );
+        for (const row of rows || []) {
+            const cacheKey = `${row.guild_id}:${row.user_id}`;
+            const parseArr = (v) => {
+                if (Array.isArray(v)) return v;
+                if (typeof v === 'string') {
+                    try { const p = JSON.parse(v || '[]'); return Array.isArray(p) ? p : []; } catch { return []; }
+                }
+                return [];
+            };
+            memoryCache.set(cacheKey, {
+                oda_adi: row.oda_adi || null,
+                kisi_limiti: Number(row.kisi_limiti) || 0,
+                kilitli: Boolean(row.kilitli),
+                gizli: Boolean(row.gizli),
+                izinli_uyeler: parseArr(row.izinli_uyeler),
+                engelli_uyeler: parseArr(row.engelli_uyeler),
+                guncelleme_tarihi: row.guncelleme_tarihi
+            });
+        }
+        return rows?.length || 0;
+    } catch (err) {
+        console.warn('[Oda Hafıza Motoru] Ön yükleme hatası:', err.message);
+        return 0;
+    }
+}
+
+/**
  * Kullanıcının kayıtlı oda hafızasını RAM önbelleğinden veya MariaDB'den getirir.
  * @param {string} guildId
  * @param {string} userId
@@ -154,10 +189,12 @@ async function hafizayaKaydet(guildId, userId, veri) {
 
 /**
  * Canlı Discord ses kanalının mevcut tüm izinlerini ve ayarlarını analiz edip hafızaya aktarır.
+ * Yalnızca üye bazlı (OverwriteType.Member) açık izin/engelleri kaydeder; rol veya sistem muafiyetlerini kirletmez.
  * @param {import('discord.js').VoiceChannel} channel
  * @param {string} userId - Oda sahibinin Discord ID'si
+ * @param {{roles?: string[], users?: string[]}|null} [exemptions=null]
  */
-async function kanaldanHafizayaKaydet(channel, userId) {
+async function kanaldanHafizayaKaydet(channel, userId, exemptions = null) {
     if (!channel || !channel.guild || !userId) return;
 
     try {
@@ -169,17 +206,29 @@ async function kanaldanHafizayaKaydet(channel, userId) {
         const gizli = Boolean(everyoneOverwrite?.deny?.has(PermissionFlagsBits.ViewChannel));
 
         const MUSIC_ROLE_ID = '1568960381538406543';
+        const KARANTINA_ROLE_ID = '1563924211872043159';
+        const exemptSet = new Set([
+            ...(Array.isArray(exemptions?.roles) ? exemptions.roles.map(String) : []),
+            ...(Array.isArray(exemptions?.users) ? exemptions.users.map(String) : []),
+            MUSIC_ROLE_ID,
+            KARANTINA_ROLE_ID
+        ]);
+
         const izinliSet = new Set();
         const engelliSet = new Set();
+        const roleCache = channel.guild.roles?.cache;
 
         channel.permissionOverwrites?.cache?.forEach((ov, targetId) => {
-            // Sunucu geneli (@everyone), oda sahibi, bot ve sistem müzik rolü hariç
-            if (targetId === guildId || targetId === userId || targetId === botId || targetId === MUSIC_ROLE_ID) return;
+            const idStr = String(targetId);
+            if (idStr === String(guildId) || idStr === String(userId) || idStr === String(botId) || exemptSet.has(idStr)) return;
+
+            // Rol overwrite'larını asla kişisel üye izin/engel hafızasına kaydetme
+            if (ov.type === (OverwriteType?.Role ?? 0) || roleCache?.has(idStr)) return;
 
             if (ov.allow?.has(PermissionFlagsBits.Connect)) {
-                izinliSet.add(String(targetId));
+                izinliSet.add(idStr);
             } else if (ov.deny?.has(PermissionFlagsBits.Connect)) {
-                engelliSet.add(String(targetId));
+                engelliSet.add(idStr);
             }
         });
 
@@ -339,15 +388,31 @@ function odaYapilandirmasiniDerle(guild, member, botMember, hafiza, varsayilanOd
         putOverwrite(ow);
     }
 
-    const izinliSet = new Set(Array.isArray(hafiza?.izinli_uyeler) ? hafiza.izinli_uyeler.map(String) : []);
+    const roleCache = guild.roles?.cache;
+    const rawIzinli = Array.isArray(hafiza?.izinli_uyeler) ? hafiza.izinli_uyeler.map(String) : [];
     const exemptRoleIds = Array.isArray(exemptions?.roles) ? exemptions.roles.map(String) : [];
     const exemptUserIds = Array.isArray(exemptions?.users) ? exemptions.users.map(String) : [];
     const muafSet = new Set([...exemptRoleIds, ...exemptUserIds]);
+    // Eski kirli hafıza kayıtlarındaki rol ID'lerini izinli üye listesinden ayıkla
+    const izinliSet = new Set(rawIzinli.filter(id => !roleCache?.has(id)));
+
+    // Karantina rolü varsa odaya girişi/görünürlüğü kapalı tut (sunucu standart yalıtımı)
+    const KARANTINA_ROLE_ID = '1563924211872043159';
+    if (roleCache?.has(KARANTINA_ROLE_ID) && !muafSet.has(KARANTINA_ROLE_ID)) {
+        putOverwrite({
+            id: KARANTINA_ROLE_ID,
+            type: OverwriteType?.Role ?? 0,
+            deny: [
+                PermissionFlagsBits.ViewChannel,
+                PermissionFlagsBits.Connect
+            ]
+        });
+    }
 
     // Muaf rol ve kullanıcı ID'lerini odaya erişebilir olarak ekle (kilitli/gizli odalarda bile engel yemez)
     for (const exId of muafSet) {
         if (!/^\d{17,20}$/.test(exId) || exId === String(member.id) || exId === String(botMember.id) || exId === String(guild.id)) continue;
-        const isRole = guild.roles?.cache?.has(exId);
+        const isRole = roleCache?.has(exId);
         if (!isRole && exemptRoleIds.includes(exId)) continue;
         putOverwrite({
             id: exId,
@@ -362,13 +427,19 @@ function odaYapilandirmasiniDerle(guild, member, botMember, hafiza, varsayilanOd
         });
     }
 
-    // Kayıtlı özel izinli üyeleri ekle (Geçersiz veya bot/sahip olanları filtrele)
+    // Kayıtlı özel izinli üyeleri ekle (Sadece gerçek üye ID'leri; roller ve geçersizler hariç)
     for (const targetId of izinliSet) {
-        if (targetId && /^\d{17,20}$/.test(targetId) && targetId !== String(member.id) && targetId !== String(botMember.id) && targetId !== String(guild.id)) {
-            const isRole = guild.roles?.cache?.has(targetId);
+        if (
+            targetId &&
+            /^\d{17,20}$/.test(targetId) &&
+            targetId !== String(member.id) &&
+            targetId !== String(botMember.id) &&
+            targetId !== String(guild.id) &&
+            !roleCache?.has(targetId)
+        ) {
             putOverwrite({
                 id: targetId,
-                type: isRole ? (OverwriteType?.Role ?? 0) : (OverwriteType?.Member ?? 1),
+                type: OverwriteType?.Member ?? 1,
                 allow: [
                     PermissionFlagsBits.Connect,
                     PermissionFlagsBits.ViewChannel,
@@ -380,7 +451,7 @@ function odaYapilandirmasiniDerle(guild, member, botMember, hafiza, varsayilanOd
         }
     }
 
-    // Kayıtlı engelli üyeleri ekle (izinliler, muaf olanlar ve MUSIC_ROLE_ID asla engellenmez)
+    // Kayıtlı engelli üyeleri ekle (izinliler, muaf olanlar, roller ve MUSIC_ROLE_ID hariç)
     if (hafiza?.engelli_uyeler && Array.isArray(hafiza.engelli_uyeler)) {
         for (const rawId of hafiza.engelli_uyeler) {
             const targetId = String(rawId || '');
@@ -391,13 +462,14 @@ function odaYapilandirmasiniDerle(guild, member, botMember, hafiza, varsayilanOd
                 targetId !== String(botMember.id) &&
                 targetId !== String(guild.id) &&
                 targetId !== MUSIC_ROLE_ID &&
+                targetId !== KARANTINA_ROLE_ID &&
+                !roleCache?.has(targetId) &&
                 !izinliSet.has(targetId) &&
                 !muafSet.has(targetId)
             ) {
-                const isRole = guild.roles?.cache?.has(targetId);
                 putOverwrite({
                     id: targetId,
-                    type: isRole ? (OverwriteType?.Role ?? 0) : (OverwriteType?.Member ?? 1),
+                    type: OverwriteType?.Member ?? 1,
                     deny: [
                         PermissionFlagsBits.Connect
                     ]
@@ -437,6 +509,7 @@ async function tumHafizayiGetir(guildId) {
 
 module.exports = {
     tabloyuHazirla,
+    tumHafizayiOnbellekle,
     hafizadanGetir,
     hafizayaKaydet,
     kanaldanHafizayaKaydet,

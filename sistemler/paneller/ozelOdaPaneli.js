@@ -9,7 +9,8 @@ const {
     TextInputBuilder,
     TextInputStyle,
     UserSelectMenuBuilder,
-    PermissionFlagsBits
+    PermissionFlagsBits,
+    OverwriteType
 } = require('discord.js');
 const db = require('../veritabani.js');
 const { EMOJILER, btnEmoji } = require('../emojiler.js');
@@ -21,23 +22,34 @@ const ozelOdaHafiza = require('../ozelOdaHafizaMotoru.js');
  * Yukiora Tech - Özel Ses Odası (JTC) Yönetim Masası
  */
 
-function panelEmbediOlustur(channel, member) {
+function panelEmbediOlustur(channel, member, ayarlar = null) {
     const isLocked = Boolean(channel.permissionOverwrites?.cache?.get(channel.guild?.id)?.deny?.has(PermissionFlagsBits.Connect));
     const isHidden = Boolean(channel.permissionOverwrites?.cache?.get(channel.guild?.id)?.deny?.has(PermissionFlagsBits.ViewChannel));
     const limit = channel.userLimit === 0 ? 'Sınırsız' : `${channel.userLimit} Kişi`;
 
-    // Özel izin verilen üyeler
+    const roleCache = channel.guild?.roles?.cache;
+    const muafKullanicilar = new Set(Array.isArray(ayarlar?.jtc?.muafKullanicilar) ? ayarlar.jtc.muafKullanicilar.map(String) : []);
+
+    // Sadece oda sahibi tarafından izin verilen gerçek üyeler (roller, muaf ID'ler, sahip ve bot hariç)
     const izinliler = [];
     channel.permissionOverwrites?.cache?.forEach((ov, id) => {
-        if (id !== channel.guild?.id && id !== member.id && id !== channel.client?.user?.id) {
+        const idStr = String(id);
+        if (
+            idStr !== String(channel.guild?.id) &&
+            idStr !== String(member.id) &&
+            idStr !== String(channel.client?.user?.id) &&
+            !muafKullanicilar.has(idStr) &&
+            ov.type !== (OverwriteType?.Role ?? 0) &&
+            !roleCache?.has(idStr)
+        ) {
             if (ov.allow?.has(PermissionFlagsBits.Connect)) {
-                izinliler.push(`<@${id}>`);
+                izinliler.push(`<@${idStr}>`);
             }
         }
     });
     const izinMetni = izinliler.length > 0
         ? (izinliler.slice(0, 8).join(', ') + (izinliler.length > 8 ? ` ve +${izinliler.length - 8} kişi` : ''))
-        : 'Yalnızca oda sahibi';
+        : 'Yalnızca oda sahibi & muafiyetler';
 
     return new EmbedBuilder()
         .setColor(COLORS.INFO)
@@ -157,39 +169,63 @@ async function guvenliGuncelle(interaction, payload) {
 }
 
 async function odaSahibiMi(channelId, userId, member, voiceChannel = null) {
-    if (member?.permissions?.has(PermissionFlagsBits.Administrator) || WhitelistMotoru.isDeveloper(userId)) {
+    if (WhitelistMotoru.isDeveloper(userId) || String(member?.guild?.ownerId || '') === String(userId)) {
         return true;
     }
 
-    // 1. Veritabanı sahiplik kontrolü
+    // 1. Veritabanı ve bellek sahiplik kontrolü
     try {
-        const [rows] = await db.pool.query('SELECT sahip_id FROM gecici_ses_kanallari WHERE channel_id = ?', [channelId]);
-        if (rows && rows.length > 0 && String(rows[0].sahip_id) === String(userId)) {
+        const jtcModul = require('../moduller/jtc.module.js');
+        if (String(jtcModul.odaSahipleri?.get(channelId) || '') === String(userId)) {
             return true;
+        }
+        const [rows] = await db.pool.query('SELECT sahip_id FROM gecici_ses_kanallari WHERE channel_id = ?', [channelId]);
+        if (rows && rows.length > 0) {
+            if (String(rows[0].sahip_id) === String(userId)) return true;
+            // Veritabanında açık sahibi kayıtlıysa başka kimse (yönetici rolü olanlar dahil) paneli yönetemez
+            return false;
         }
     } catch {}
 
-    // 2. Kanal yetkisi üzerinden sahiplik kontrolü (JTC oda sahibine ManageChannels verir)
+    // 2. Kanal üzerinde üye bazlı açık sahiplik izni kontrolü (rol bazlı ManageChannels sayılmaz)
     if (voiceChannel) {
         const overwrite = voiceChannel.permissionOverwrites?.cache?.get(userId);
-        if (overwrite?.allow?.has(PermissionFlagsBits.ManageChannels)) return true;
-        const perms = voiceChannel.permissionsFor(member);
-        if (perms?.has(PermissionFlagsBits.ManageChannels)) return true;
-    }
-
-    // 3. Fallback: Kullanıcının bağlı olduğu ses kanalı
-    if (member?.voice?.channel) {
-        const perms = member.voice.channel.permissionsFor(member);
-        if (perms?.has(PermissionFlagsBits.ManageChannels)) return true;
+        if (
+            overwrite &&
+            overwrite.type !== (OverwriteType?.Role ?? 0) &&
+            overwrite.allow?.has(PermissionFlagsBits.ManageChannels)
+        ) {
+            return true;
+        }
     }
 
     return false;
 }
 
+async function getJtcExemptions(guildId) {
+    if (!guildId) return { roles: [], users: [] };
+    try {
+        const ayarlar = (await db.veriyiGetir(guildId)) || {};
+        return {
+            roles: Array.isArray(ayarlar.jtc?.muafRoller) ? ayarlar.jtc.muafRoller.map(String) : [],
+            users: Array.isArray(ayarlar.jtc?.muafKullanicilar) ? ayarlar.jtc.muafKullanicilar.map(String) : []
+        };
+    } catch {
+        return { roles: [], users: [] };
+    }
+}
+
+async function hafizayiSenkronizeEt(voiceChannel, ownerId) {
+    if (!voiceChannel?.guild || !ownerId) return;
+    const exemptions = await getJtcExemptions(voiceChannel.guild.id);
+    await ozelOdaHafiza.kanaldanHafizayaKaydet(voiceChannel, ownerId, exemptions);
+}
+
 async function odaPaneliniGuncelle(voiceChannel, member) {
     if (!voiceChannel) return;
     try {
-        const yeniEmbed = panelEmbediOlustur(voiceChannel, member);
+        const ayarlar = voiceChannel.guild?.id ? await db.veriyiGetir(voiceChannel.guild.id).catch(() => null) : null;
+        const yeniEmbed = panelEmbediOlustur(voiceChannel, member, ayarlar);
         const yeniButonlar = panelButonlariOlustur(voiceChannel);
 
         const messages = await voiceChannel.messages?.fetch({ limit: 10 }).catch(() => null);
@@ -290,7 +326,7 @@ module.exports = {
                 }).catch(() => null);
 
                 // Hafızaya kaydet
-                await ozelOdaHafiza.kanaldanHafizayaKaydet(voiceChannel, sahipId);
+                await hafizayiSenkronizeEt(voiceChannel, sahipId);
 
                 // Kullanıcı başka bir sesteyse odaya çek
                 let cekildi = false;
@@ -341,6 +377,7 @@ module.exports = {
                 await voiceChannel.permissionOverwrites.edit(targetUserId, {
                     Connect: false
                 }).catch(() => null);
+                await hafizayiSenkronizeEt(voiceChannel, sahipId);
 
                 if (hedefMember) {
                     await hedefMember.send({
@@ -516,35 +553,41 @@ module.exports = {
                 ManageChannels: true
             }).catch(() => null);
 
-            // Eğer oda kilitleniyorsa, içeride bulunan izinsiz yabancıları çıkar (muaf rol/ID hariç; kalıcı Connect:false basma ki kilit açılınca girebilsinler)
+            // Eğer oda kilitleniyorsa, içeride bulunan izinsiz yabancıları anında çıkar (muaf rol/ID ve açık üye izinliler hariç)
             if (!isLocked) {
                 try {
+                    const ayarlar = (await db.veriyiGetir(guild.id).catch(() => null)) || {};
                     const hafizaVerisi = await ozelOdaHafiza.hafizadanGetir(guild.id, member.id);
-                    const izinlilerSet = new Set(hafizaVerisi?.izinli_uyeler || []);
+                    const izinlilerSet = new Set(Array.isArray(hafizaVerisi?.izinli_uyeler) ? hafizaVerisi.izinli_uyeler.map(String) : []);
                     const botId = guild.client?.user?.id;
                     const jtcModul = require('../moduller/jtc.module.js');
 
+                    const kickPromises = [];
                     for (const [mId, m] of voiceChannel.members.entries()) {
-                        if (mId !== member.id && mId !== botId && !m.user?.bot) {
-                            if (typeof jtcModul.uyeOzelOdaMuafMi === 'function' && await jtcModul.uyeOzelOdaMuafMi(guild, m)) {
-                                continue;
-                            }
-                            const mOver = voiceChannel.permissionOverwrites.cache.get(mId);
-                            const hasAllow = Boolean(mOver?.allow?.has(PermissionFlagsBits.Connect));
-                            if (!hasAllow && !izinlilerSet.has(mId)) {
-                                await m.voice.disconnect('Oda sahibi odayı kilitlediği için izinsiz üye sesten çıkarıldı.').catch(() => null);
-                            }
+                        if (mId === member.id || mId === botId || m.user?.bot) continue;
+                        if (typeof jtcModul.uyeOzelOdaMuafMi === 'function' && await jtcModul.uyeOzelOdaMuafMi(guild, m, ayarlar)) {
+                            continue;
+                        }
+                        const mOver = voiceChannel.permissionOverwrites.cache.get(mId);
+                        const isMemberOv = !mOver || mOver.type === undefined || mOver.type === (OverwriteType?.Member ?? 1);
+                        const hasAllow = Boolean(isMemberOv && mOver?.allow?.has(PermissionFlagsBits.Connect));
+                        if (!hasAllow && !izinlilerSet.has(String(mId))) {
+                            kickPromises.push(
+                                m.voice.disconnect('Oda sahibi odayı kilitlediği için izinsiz üye sesten çıkarıldı.').catch(() => null)
+                            );
                         }
                     }
+                    if (kickPromises.length > 0) await Promise.allSettled(kickPromises);
                 } catch (kilitAtErr) {
                     console.warn('[JTC Kilit] İzinsizler çıkarılırken hata:', kilitAtErr.message);
                 }
             }
 
             // Değişikliği hafızaya kaydet
-            await ozelOdaHafiza.kanaldanHafizayaKaydet(voiceChannel, member.id);
+            await hafizayiSenkronizeEt(voiceChannel, member.id);
 
-            const yeniEmbed = panelEmbediOlustur(voiceChannel, member);
+            const ayarlarGuncel = await db.veriyiGetir(guild.id).catch(() => null);
+            const yeniEmbed = panelEmbediOlustur(voiceChannel, member, ayarlarGuncel);
             const yeniButonlar = panelButonlariOlustur(voiceChannel);
             return await guvenliGuncelle(interaction, { embeds: [yeniEmbed], components: yeniButonlar });
         }
@@ -592,7 +635,7 @@ module.exports = {
             }).catch(() => null);
 
             // Değişikliği hafızaya kaydet
-            await ozelOdaHafiza.kanaldanHafizayaKaydet(voiceChannel, member.id);
+            await hafizayiSenkronizeEt(voiceChannel, member.id);
 
             const yeniEmbed = panelEmbediOlustur(voiceChannel, member);
             const yeniButonlar = panelButonlariOlustur(voiceChannel);
@@ -684,7 +727,7 @@ module.exports = {
             });
             try {
                 // Kapatılmadan önce oda izinlerini hafızaya güvenceye al
-                await ozelOdaHafiza.kanaldanHafizayaKaydet(voiceChannel, member.id);
+                await hafizayiSenkronizeEt(voiceChannel, member.id);
 
                 const jtcModul = require('../moduller/jtc.module.js');
                 if (jtcModul?.aktifGeciciKanallar) {
@@ -723,7 +766,7 @@ module.exports = {
             }
 
             await voiceChannel.setUserLimit(limitNum);
-            await ozelOdaHafiza.kanaldanHafizayaKaydet(voiceChannel, member.id);
+            await hafizayiSenkronizeEt(voiceChannel, member.id);
             await odaPaneliniGuncelle(voiceChannel, member);
             return await guvenliYanit(interaction, {
                 content: `${EMOJILER.onay} Oda kişi sınırı **${limitNum === 0 ? 'Sınırsız' : limitNum + ' Kişi'}** olarak ayarlandı ve hafızaya kaydedildi!`,
@@ -742,7 +785,7 @@ module.exports = {
             }
 
             await voiceChannel.setName(yeniIsim);
-            await ozelOdaHafiza.kanaldanHafizayaKaydet(voiceChannel, member.id);
+            await hafizayiSenkronizeEt(voiceChannel, member.id);
             await odaPaneliniGuncelle(voiceChannel, member);
             return await guvenliYanit(interaction, {
                 content: `${EMOJILER.onay} Odanın adı başarıyla **${yeniIsim}** olarak değiştirildi ve hafızaya kaydedildi!`,
@@ -775,7 +818,7 @@ module.exports = {
             await voiceChannel.permissionOverwrites.edit(secilenId, { Connect: false }).catch(() => null);
 
             // Değişikliği hafızaya kaydet
-            await ozelOdaHafiza.kanaldanHafizayaKaydet(voiceChannel, member.id);
+            await hafizayiSenkronizeEt(voiceChannel, member.id);
 
             await odaPaneliniGuncelle(voiceChannel, member);
 
@@ -820,7 +863,7 @@ module.exports = {
             }
 
             // Yeni sahibin hafızasını senkronize et
-            await ozelOdaHafiza.kanaldanHafizayaKaydet(voiceChannel, secilenId);
+            await hafizayiSenkronizeEt(voiceChannel, secilenId);
 
             await odaPaneliniGuncelle(voiceChannel, yeniSahip || member);
 
@@ -847,7 +890,7 @@ module.exports = {
             }
 
             // Değişikliği hafızaya kaydet
-            await ozelOdaHafiza.kanaldanHafizayaKaydet(voiceChannel, member.id);
+            await hafizayiSenkronizeEt(voiceChannel, member.id);
 
             await odaPaneliniGuncelle(voiceChannel, member);
 
@@ -876,7 +919,7 @@ module.exports = {
             }
 
             // Değişikliği hafızaya kaydet
-            await ozelOdaHafiza.kanaldanHafizayaKaydet(voiceChannel, member.id);
+            await hafizayiSenkronizeEt(voiceChannel, member.id);
 
             await odaPaneliniGuncelle(voiceChannel, member);
 

@@ -78,3 +78,125 @@ test('2. uyeOzelOdaMuafMi matches configured role and user ID exemptions', async
         db.veriyiGetir = origGet;
     }
 });
+
+test('3. kanaldanHafizayaKaydet never saves Role overwrites or muaf IDs into izinli_uyeler/engelli_uyeler', async () => {
+    const guildId = '100000000000000009';
+    const ownerId = '300000000000000009';
+    const botId = '400000000000000009';
+    const muafRoleId = '200000000000000009';
+    const muafUserId = '500000000000000009';
+    const allowedUser = '600000000000000009';
+    const blockedUser = '700000000000000009';
+
+    try {
+        const { Collection, OverwriteType } = require('discord.js');
+        const ovs = new Collection();
+        ovs.set(guildId, { type: OverwriteType.Role, deny: { has: (p) => p === PermissionFlagsBits.Connect } });
+        ovs.set(muafRoleId, { type: OverwriteType.Role, allow: { has: (p) => p === PermissionFlagsBits.Connect } });
+        ovs.set(muafUserId, { type: OverwriteType.Member, allow: { has: (p) => p === PermissionFlagsBits.Connect } });
+        ovs.set('1563924211872043159', { type: OverwriteType.Role, deny: { has: (p) => p === PermissionFlagsBits.Connect } });
+        ovs.set(allowedUser, { type: OverwriteType.Member, allow: { has: (p) => p === PermissionFlagsBits.Connect } });
+        ovs.set(blockedUser, { type: OverwriteType.Member, deny: { has: (p) => p === PermissionFlagsBits.Connect } });
+
+        const mockChannel = {
+            name: 'Kilitli Oda',
+            userLimit: 3,
+            client: { user: { id: botId } },
+            guild: {
+                id: guildId,
+                roles: { cache: new Map([[muafRoleId, {}], ['1563924211872043159', {}]]) }
+            },
+            permissionOverwrites: { cache: ovs }
+        };
+
+        await ozelOdaHafiza.kanaldanHafizayaKaydet(mockChannel, ownerId, {
+            roles: [muafRoleId],
+            users: [muafUserId]
+        });
+
+        const cached = ozelOdaHafiza.memoryCache.get(`${guildId}:${ownerId}`);
+        assert.ok(cached, 'Memory cache must be populated');
+        assert.deepEqual(cached.izinli_uyeler, [allowedUser]);
+        assert.deepEqual(cached.engelli_uyeler, [blockedUser]);
+    } finally {
+        await ozelOdaHafiza.hafizayiSifirla(guildId, ownerId);
+    }
+});
+
+test.after(async () => {
+    await db.pool.end().catch(() => null);
+});
+
+test('4. ozelOdaGuvenlikKontrolu blocks non-exempt users even with rogue role overwrite, allows muaf & explicit member', async () => {
+    const guildId = '100000000000000010';
+    const ownerId = '300000000000000010';
+    const channelId = '800000000000000010';
+    const muafRoleId = '900000000000000010';
+    const rogueRoleId = '900000000000000011';
+    const allowedUserId = '600000000000000010';
+
+    jtcModul.odaSahipleri.set(channelId, ownerId);
+    ozelOdaHafiza.memoryCache.set(`${guildId}:${ownerId}`, {
+        oda_adi: 'Test',
+        kisi_limiti: 0,
+        kilitli: true,
+        gizli: false,
+        izinli_uyeler: [allowedUserId],
+        engelli_uyeler: []
+    });
+
+    const ayarlar = {
+        jtc: { zilAktif: false, muafRoller: [muafRoleId], muafKullanicilar: [] }
+    };
+
+    const { Collection, OverwriteType } = require('discord.js');
+    const ovs = new Collection();
+    ovs.set(guildId, { type: OverwriteType.Role, deny: { has: (p) => p === PermissionFlagsBits.Connect } });
+    ovs.set(rogueRoleId, { type: OverwriteType.Role, allow: { has: (p) => p === PermissionFlagsBits.Connect } });
+    ovs.set(allowedUserId, { type: OverwriteType.Member, allow: { has: (p) => p === PermissionFlagsBits.Connect } });
+
+    const channel = {
+        id: channelId,
+        userLimit: 0,
+        members: new Collection(),
+        permissionOverwrites: { cache: ovs }
+    };
+    const guild = { id: guildId };
+
+    let rogueDisconnected = false;
+    const rogueMember = {
+        id: '777777777777777777',
+        user: { bot: false, tag: 'Rogue#0001', displayAvatarURL: () => '' },
+        roles: { cache: new Map([[rogueRoleId, {}]]) },
+        voice: { disconnect: async () => { rogueDisconnected = true; } }
+    };
+
+    let exemptDisconnected = false;
+    const exemptMember = {
+        id: '777777777777777778',
+        user: { bot: false },
+        roles: { cache: new Map([[muafRoleId, {}]]) },
+        voice: { disconnect: async () => { exemptDisconnected = true; } }
+    };
+
+    let allowedDisconnected = false;
+    const allowedMember = {
+        id: allowedUserId,
+        user: { bot: false },
+        roles: { cache: new Map([[rogueRoleId, {}]]) },
+        voice: { disconnect: async () => { allowedDisconnected = true; } }
+    };
+
+    try {
+        await jtcModul.ozelOdaGuvenlikKontrolu(channel, rogueMember, guild, ayarlar);
+        await jtcModul.ozelOdaGuvenlikKontrolu(channel, exemptMember, guild, ayarlar);
+        await jtcModul.ozelOdaGuvenlikKontrolu(channel, allowedMember, guild, ayarlar);
+
+        assert.equal(rogueDisconnected, true, 'Non-exempt member with rogue role overwrite must be disconnected');
+        assert.equal(exemptDisconnected, false, 'Exempt role member must be allowed');
+        assert.equal(allowedDisconnected, false, 'Explicit member-allowed user must be allowed');
+    } finally {
+        jtcModul.odaSahipleri.delete(channelId);
+        ozelOdaHafiza.memoryCache.delete(`${guildId}:${ownerId}`);
+    }
+});
