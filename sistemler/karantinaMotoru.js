@@ -347,11 +347,37 @@ async function mazeretDurumGuncelle({ guildId, mazeretId = null, userId = null, 
 async function karantinadanPanelIleCikar(guild, userId, { kaldiranId = null, sebep = 'Web Panel üzerinden karantina kaldırıldı.', mazeretId = null } = {}) {
     if (!guild) throw new Error('Sunucu bulunamadı.');
     const member = guild.members.cache.get(String(userId)) || await guild.members.fetch(String(userId)).catch(() => null);
-    if (!member) throw new Error('Kullanıcı sunucuda bulunamadı (ayrılmış olabilir).');
-
     const ayarlar = (await db.veriyiGetir(guild.id).catch(() => null)) || {};
     const jailRoleId = ayarlar.karantinaRolId || KARANTINA_ROL_ID;
     const temizSebep = String(sebep || 'Web Panel üzerinden karantina kaldırıldı.').slice(0, 512);
+
+    if (!member) {
+        // Kullanıcı sunucudan ayrılmışsa veritabanındaki aktif karantina ve mazeret kaydını temizle
+        const [upd] = await db.pool.query(
+            `UPDATE karantina_kayitlari
+             SET aktif = FALSE, bitis_tarihi = CURRENT_TIMESTAMP, kaldiran_id = ?, sebep = ?
+             WHERE guild_id = ? AND user_id = ? AND aktif = TRUE`,
+            [kaldiranId, `${temizSebep} (Sunucudan ayrılmış)`, guild.id, String(userId)]
+        );
+        if (!upd?.affectedRows) {
+            throw new Error('Kullanıcı sunucuda veya aktif karantina kayıtlarında bulunamadı.');
+        }
+        await mazeretDurumGuncelle({
+            guildId: guild.id,
+            mazeretId,
+            userId: String(userId),
+            durum: 'onaylandi',
+            yetkiliId: kaldiranId,
+            yetkiliNotu: temizSebep
+        }).catch(() => null);
+        return {
+            userId: String(userId),
+            userTag: String(userId),
+            yuklenenRoller: [],
+            atlananRoller: [],
+            sunucudanAyrilmis: true
+        };
+    }
 
     const dbSonuc = await karantinadanCikar(member, { kaldiranId, sebep: temizSebep });
     let rolKaldirildi = !dbSonuc.karantinadaDegil;

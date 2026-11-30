@@ -3047,8 +3047,14 @@ function initDashboard(client, customPort = undefined) {
                     prevRolesCount = Array.isArray(parsed) ? parsed.length : 0;
                 } catch {}
 
-                const userMeta = await kullaniciBilgisiCoz(uid, guildId, fetchSayaci);
-                const modMeta = row.baslatan_id ? await kullaniciBilgisiCoz(row.baslatan_id, guildId, fetchSayaci) : { tag: 'Sistem' };
+                const liveMember = guild?.members?.cache?.get(uid) || null;
+                const userMeta = liveMember
+                    ? { tag: liveMember.user?.tag || liveMember.displayName || uid, avatar: liveMember.user?.displayAvatarURL?.({ extension: 'png', size: 128 }) || null }
+                    : await kullaniciBilgisiCoz(uid, guildId, fetchSayaci);
+                const liveMod = row.baslatan_id ? (guild?.members?.cache?.get(String(row.baslatan_id)) || null) : null;
+                const modMeta = liveMod
+                    ? { tag: liveMod.user?.tag || liveMod.displayName }
+                    : (row.baslatan_id ? await kullaniciBilgisiCoz(row.baslatan_id, guildId, fetchSayaci) : { tag: 'Sistem' });
                 const appInfo = latestAppealByUser.get(uid) || null;
 
                 activeMap.set(uid, {
@@ -3059,6 +3065,7 @@ function initDashboard(client, customPort = undefined) {
                     modTag: modMeta.tag || row.baslatan_id || 'Sistem',
                     startedAt: row.baslangic_tarihi,
                     prevRolesCount,
+                    onServer: Boolean(liveMember),
                     source: 'veritabani',
                     appeal: appInfo
                 });
