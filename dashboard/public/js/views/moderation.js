@@ -407,4 +407,180 @@
       });
     }
   });
+
+  // 6. KARANTİNA & MAZERET YÖNETİMİ
+  Y.registerView('quarantine', {
+    async render() {
+      const gId = Y.state.guildId;
+      const res = await api(`/api/guild/${encodeURIComponent(gId)}/quarantine`);
+      const activeUsers = res?.activeUsers || [];
+      const appeals = res?.appeals || [];
+      const c = res?.counts || {};
+      const defaultKanalId = res?.karantinaKanalId || '1567274974409007235';
+
+      return `
+        ${pageHeader(
+          'Karantina & Mazeret Yönetimi',
+          'Karantinadaki üyeleri ve gönderdikleri mazeretleri inceleyip tek tıkla tahliye edin',
+          `
+            <select class="select" id="quarPanelChannel" style="width:200px;height:32px;">${channelOptions('text', defaultKanalId)}</select>
+            <button type="button" class="btn btn-primary btn-sm" id="btnDeployQuarPanel">${icon('send', 13)} Mazeret Panelini Gönder</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnSyncQuarPerms">${icon('shield', 13)} İzinleri Senkronize Et</button>
+          `
+        )}
+
+        <div class="grid grid-4" style="margin-bottom:18px;">
+          <div class="kpi-card"><div class="kpi-label">Karantinadaki Üye</div><div class="kpi-value" style="color:var(--status-danger);">${c.active ?? 0}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Bekleyen Mazeret</div><div class="kpi-value" style="color:var(--status-warning);">${c.pendingAppeals ?? 0}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Onaylanan Talep</div><div class="kpi-value" style="color:var(--status-success);">${c.approvedAppeals ?? 0}</div></div>
+          <div class="kpi-card"><div class="kpi-label">Reddedilen Talep</div><div class="kpi-value">${c.rejectedAppeals ?? 0}</div></div>
+        </div>
+
+        <div class="panel" style="margin-bottom:18px;">
+          <div class="panel-header"><div class="panel-title">${icon('lock', 15)} Hızlı Karantina İşlemi</div></div>
+          <div class="panel-body">
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">
+              <div class="field" style="flex:1;min-width:200px;">
+                <label class="field-label">Kullanıcı Discord ID</label>
+                <input type="text" class="input mono" id="quarJailUserId" placeholder="1210571711255412787">
+              </div>
+              <div class="field" style="flex:2;min-width:240px;">
+                <label class="field-label">Karantina Sebebi</label>
+                <input type="text" class="input" id="quarJailReason" placeholder="Örn: Şüpheli hesap veya kural ihlali">
+              </div>
+              <button type="button" class="btn btn-danger" id="btnQuarJailUser">${icon('lock', 14)} Karantinaya Al</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="panel" style="margin-bottom:18px;">
+          <div class="panel-header">
+            <div class="panel-title">${icon('users', 15)} Şu An Karantinada Olan Üyeler (${activeUsers.length})</div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>Üye</th><th>Alınma Sebebi</th><th>Yetkili / Kaynak</th><th>Son Mazeret Bildirimi</th><th>Tarih</th><th>İşlem</th></tr></thead>
+              <tbody>
+                ${activeUsers.map(u => `
+                  <tr>
+                    <td>
+                      <div style="font-weight:600;">${esc(u.userTag)}</div>
+                      <div class="mono" style="font-size:11px;color:var(--text-muted);">${esc(u.userId)} • ${u.prevRolesCount ?? 0} kayıtlı rol</div>
+                    </td>
+                    <td style="max-width:240px;font-size:12px;">${esc(u.reason)}</td>
+                    <td style="font-size:12px;color:var(--text-secondary);">${esc(u.modTag)}</td>
+                    <td style="max-width:280px;font-size:12px;">
+                      ${u.appeal ? `
+                        <span class="badge ${u.appeal.durum === 'beklemede' ? 'badge-warning' : u.appeal.durum === 'onaylandi' ? 'badge-success' : 'badge-danger'}" style="margin-bottom:4px;">${esc(u.appeal.durum)}</span>
+                        <div>${esc(u.appeal.mazeret)}</div>
+                        ${u.appeal.ek_bilgi ? `<div style="font-size:11px;color:var(--text-muted);">Ek: ${esc(u.appeal.ek_bilgi)}</div>` : ''}
+                      ` : '<span style="color:var(--text-muted);">Henüz mazeret göndermedi</span>'}
+                    </td>
+                    <td class="mono" style="font-size:12px;">${formatDate(u.startedAt)}</td>
+                    <td>
+                      <button type="button" class="btn btn-success btn-sm" data-quar-release="${esc(u.userId)}" data-quar-appeal="${esc(u.appeal?.id || '')}">
+                        ${icon('unlock', 13)} Karantinadan Çıkar
+                      </button>
+                    </td>
+                  </tr>
+                `).join('') || '<tr><td colspan="6" class="empty-state">Şu anda karantinada üye bulunmuyor.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header"><div class="panel-title">${icon('scroll-text', 15)} Gelen Mazeret & Çıkış Talepleri (${appeals.length})</div></div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead><tr><th>#</th><th>Kullanıcı</th><th>Mazeret & Açıklama</th><th>Durum</th><th>Tarih</th><th>İşlem</th></tr></thead>
+              <tbody>
+                ${appeals.map(a => `
+                  <tr>
+                    <td class="mono">#${a.id}</td>
+                    <td>
+                      <div>${esc(a.user_tag || a.user_id)}</div>
+                      <div class="mono" style="font-size:11px;color:var(--text-muted);">${esc(a.user_id)}</div>
+                    </td>
+                    <td style="max-width:360px;font-size:12px;">
+                      <div>${esc(a.mazeret)}</div>
+                      ${a.ek_bilgi ? `<div style="font-size:11px;color:var(--text-muted);margin-top:3px;">Ek Bilgi: ${esc(a.ek_bilgi)}</div>` : ''}
+                      ${a.yetkili_notu ? `<div style="font-size:11px;color:var(--text-secondary);margin-top:3px;">Not: ${esc(a.yetkili_notu)}</div>` : ''}
+                    </td>
+                    <td><span class="badge ${a.durum === 'onaylandi' ? 'badge-success' : a.durum === 'reddedildi' ? 'badge-danger' : 'badge-warning'}">${esc(a.durum)}</span></td>
+                    <td class="mono" style="font-size:12px;">${formatDate(a.olusturma_tarihi)}</td>
+                    <td>
+                      ${a.durum === 'beklemede' ? `
+                        <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                          <button type="button" class="btn btn-success btn-sm" data-quar-release="${esc(a.user_id)}" data-quar-appeal="${a.id}">Onayla & Çıkar</button>
+                          <button type="button" class="btn btn-danger btn-sm" data-quar-reject="${a.id}">Reddet</button>
+                        </div>
+                      ` : '—'}
+                    </td>
+                  </tr>
+                `).join('') || '<tr><td colspan="6" class="empty-state">Henüz mazeret talebi gönderilmemiş.</td></tr>'}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+    },
+
+    async mount() {
+      const gId = Y.state.guildId;
+
+      document.getElementById('btnDeployQuarPanel')?.addEventListener('click', async () => {
+        const channelId = document.getElementById('quarPanelChannel').value;
+        const res = await api(`/api/guild/${encodeURIComponent(gId)}/quarantine/deploy-panel`, {
+          method: 'POST',
+          body: JSON.stringify({ channelId })
+        });
+        toast(res?.message || res?.error, res?.success ? 'success' : 'error');
+      });
+
+      document.getElementById('btnSyncQuarPerms')?.addEventListener('click', async () => {
+        const res = await api(`/api/guild/${encodeURIComponent(gId)}/quarantine/sync-perms`, { method: 'POST' });
+        toast(res?.message || res?.error, res?.success ? 'success' : 'error');
+      });
+
+      document.getElementById('btnQuarJailUser')?.addEventListener('click', async () => {
+        const userId = document.getElementById('quarJailUserId').value.trim();
+        const reason = document.getElementById('quarJailReason').value.trim();
+        if (!userId) return toast('Lütfen kullanıcı ID girin.', 'warning');
+        const res = await api(`/api/guild/${encodeURIComponent(gId)}/quarantine/jail`, {
+          method: 'POST',
+          body: JSON.stringify({ userId, reason })
+        });
+        toast(res?.message || res?.error, res?.success ? 'success' : 'error');
+        if (res?.success) Y.navigate('quarantine', true);
+      });
+
+      document.querySelectorAll('[data-quar-release]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const userId = btn.getAttribute('data-quar-release');
+          const mazeretId = btn.getAttribute('data-quar-appeal') || null;
+          const reason = prompt('Karantina kaldırma açıklaması (isteğe bağlı):', 'Web Panel üzerinden mazereti onaylandı / tahliye edildi') || '';
+          const res = await api(`/api/guild/${encodeURIComponent(gId)}/quarantine/release`, {
+            method: 'POST',
+            body: JSON.stringify({ userId, mazeretId, reason })
+          });
+          toast(res?.message || res?.error, res?.success ? 'success' : 'error');
+          if (res?.success) Y.navigate('quarantine', true);
+        });
+      });
+
+      document.querySelectorAll('[data-quar-reject]').forEach(btn => {
+        btn.addEventListener('click', async () => {
+          const appealId = btn.getAttribute('data-quar-reject');
+          const note = prompt('Red sebebi / notu (isteğe bağlı):') || '';
+          const res = await api(`/api/guild/${encodeURIComponent(gId)}/quarantine/appeals/${appealId}/reject`, {
+            method: 'POST',
+            body: JSON.stringify({ note })
+          });
+          toast(res?.message || res?.error, res?.success ? 'success' : 'error');
+          if (res?.success) Y.navigate('quarantine', true);
+        });
+      });
+    }
+  });
 })();

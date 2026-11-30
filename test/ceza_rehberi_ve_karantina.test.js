@@ -109,3 +109,63 @@ test('14 Günlük hesap yaşı sınır hesabı kontrolü', () => {
     const onBesGunlukHesap = simdi - (15 * 24 * 60 * 60 * 1000);
     assert.ok((simdi - onBesGunlukHesap) >= HESAP_GUVENLIK_SINIRI_MS, '15 günlük hesap serbest geçebilmeli');
 });
+
+test('Karantina Mazeret Paneli bileşenleri ve buton etkileşimi', async () => {
+    const km = require('../sistemler/karantinaMotoru.js');
+    const panel = km.karantinaPaneliOlustur();
+    assert.equal(panel.embeds.length, 1);
+    assert.equal(panel.components.length, 1);
+    const btn = panel.components[0].components[0];
+    assert.equal(btn.data.custom_id, 'karantina_mazeret_ac');
+
+    let shownModal = null;
+    await km.karantinaEtkilesiminiIsle({
+        guild: { id: 'test_guild_km' },
+        member: { id: '123' },
+        customId: 'karantina_mazeret_ac',
+        isButton: () => true,
+        isModalSubmit: () => false,
+        showModal: async (m) => { shownModal = m; }
+    });
+
+    assert.ok(shownModal, 'Butona basıldığında mazeret modalı açılmalı');
+    assert.equal(shownModal.data.custom_id, 'karantina_mazeret_modal');
+});
+
+test('Karantina mazeret kaydı, durum güncelleme ve panelden rol düşürme akışı', async () => {
+    const km = require('../sistemler/karantinaMotoru.js');
+    const db = require('../sistemler/veritabani.js');
+    const testGuildId = '999000999000999001';
+    const testUserId = '888000888000888001';
+
+    try {
+        const res = await km.mazeretKaydet({
+            guildId: testGuildId,
+            userId: testUserId,
+            userTag: 'testmazeret#0001',
+            mazeret: 'Eski hesabımı kaybettim, yeni hesap açmak zorunda kaldım.',
+            ekBilgi: 'Eski nick: @test'
+        });
+        assert.ok(res.id > 0);
+
+        const list = await km.mazeretleriGetir(testGuildId);
+        const found = list.find(r => r.id === res.id);
+        assert.ok(found, 'Mazeret DB kaydı listede bulunmalı');
+        assert.equal(found.durum, 'beklemede');
+
+        await km.mazeretDurumGuncelle({
+            guildId: testGuildId,
+            mazeretId: res.id,
+            userId: testUserId,
+            durum: 'onaylandi',
+            yetkiliId: 'admin',
+            yetkiliNotu: 'Test onay'
+        });
+
+        const updatedList = await km.mazeretleriGetir(testGuildId);
+        const updated = updatedList.find(r => r.id === res.id);
+        assert.equal(updated.durum, 'onaylandi');
+    } finally {
+        await db.pool.query('DELETE FROM karantina_mazeretleri WHERE guild_id = ?', [testGuildId]).catch(() => null);
+    }
+});

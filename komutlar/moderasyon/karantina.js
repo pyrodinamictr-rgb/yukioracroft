@@ -1,7 +1,7 @@
 const yanitSozlesmesi = require('../../sistemler/interactionGuvenligi.js');
 const { SlashCommandBuilder, PermissionFlagsBits } = require('discord.js');
 const db = require('../../sistemler/veritabani.js');
-const { karantinayaAl, karantinadanCikar, karantinaIzinleriniSenkronizeEt, KARANTINA_ROL_ID } = require('../../sistemler/karantinaMotoru.js');
+const { karantinayaAl, karantinadanCikar, karantinaIzinleriniSenkronizeEt, karantinaPaneliGonder, KARANTINA_ROL_ID, KARANTINA_KANAL_ID } = require('../../sistemler/karantinaMotoru.js');
 const { EMOJILER } = require('../../sistemler/emojiler.js');
 
 module.exports = {
@@ -36,8 +36,18 @@ module.exports = {
             return yanitSozlesmesi.guvenliEtkilesimYaniti(interaction, { content: `${EMOJILER.ret} Bu işlem için **Üyeleri Yönet** veya **Rolleri Yönet** yetkileri gerekir.`, flags: 64 });
         }
 
-        // Karantina izin senkronizasyonu komutu (.karantina senkron / duzelt)
+        // Karantina izin senkronizasyonu veya mazeret paneli komutu (.karantina senkron / .karantina panel)
         const rawFirst = interaction.args?.[0]?.toLowerCase();
+        if (['panel', 'mazeret', 'panel-gonder', 'panelgonder'].includes(rawFirst)) {
+            await yanitSozlesmesi.ackDogrula(interaction);
+            const hedefKanal = interaction.guild.channels.cache.get(KARANTINA_KANAL_ID)
+                || await interaction.guild.channels.fetch(KARANTINA_KANAL_ID).catch(() => null)
+                || interaction.channel;
+            await karantinaPaneliGonder(hedefKanal);
+            return yanitSozlesmesi.yanitiDuzenle(interaction, {
+                content: `${EMOJILER.onay} **Karantina & Mazeret Paneli** <#${hedefKanal.id}> kanalına gönderildi!`
+            });
+        }
         if (['senkron', 'sync', 'duzelt', 'düzelt', 'yenile'].includes(rawFirst)) {
             await yanitSozlesmesi.ackDogrula(interaction);
             const res = await karantinaIzinleriniSenkronizeEt(interaction.guild);

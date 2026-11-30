@@ -33,6 +33,7 @@ window.Yukiora = (() => {
       label: 'MODERATION',
       items: [
         { id: 'moderation', label: 'Hızlı Moderasyon', icon: 'gavel', desc: 'Ban, kick, susturma, uyarı, kanal kilidi ve mesaj temizleme' },
+        { id: 'quarantine', label: 'Karantina & Mazeret', icon: 'lock', desc: 'Karantinadaki üyeler, mazeret talepleri ve tek tıkla tahliye paneli' },
         { id: 'punishments', label: 'Sicil Geçmişi', icon: 'file-warning', desc: 'Kullanıcı ceza geçmişi arama ve af işlemleri' },
         { id: 'staff-applications', label: 'Yetkili Başvuruları', icon: 'clipboard-check', desc: 'Yetkili aday başvurularını incele, onayla veya reddet' },
         { id: 'suggestions', label: 'Öneri Masası', icon: 'lightbulb', desc: 'Topluluk önerilerini yönet ve panel gönder' },

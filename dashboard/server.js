@@ -1017,6 +1017,7 @@ function initDashboard(client, customPort = undefined) {
                             { match: /^\/api\/guild\/[^\/]+\/action/, tab: 'moderation' },
                             { match: /^\/api\/guild\/[^\/]+\/moderation/, tab: 'moderation' },
                             { match: /^\/api\/guild\/[^\/]+\/punishment/, tab: 'punishments' },
+                            { match: /^\/api\/guild\/[^\/]+\/quarantine/, tab: 'quarantine' },
                             { match: /^\/api\/guild\/[^\/]+\/autoresponder/, tab: 'autoresponder' },
                             { match: /^\/api\/guild\/[^\/]+\/custom-command/, tab: 'custom-commands' },
                             { match: /^\/api\/guild\/[^\/]+\/sticky-message/, tab: 'sticky-messages' },
@@ -2996,6 +2997,237 @@ function initDashboard(client, customPort = undefined) {
             res.json({ success: true, message: `Ceza Hukuku ve Güvenlik Rehberi #${channel.name} kanalına başarıyla gönderildi!` });
         } catch (err) {
             console.error('[API - deploy-ceza-rehberi]', err);
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
+    // ==========================================
+    // 11.5 KARANTİNA & MAZERET YÖNETİMİ API
+    // ==========================================
+    const karantinaMemberFetchSonZaman = new Map();
+
+    app.get('/api/guild/:id/quarantine', async (req, res) => {
+        const guildId = req.params.id;
+        try {
+            const karantinaMotoru = require('../sistemler/karantinaMotoru.js');
+            const ayarlar = (await db.veriyiGetir(guildId).catch(() => null)) || {};
+            const jailRoleId = ayarlar.karantinaRolId || karantinaMotoru.KARANTINA_ROL_ID;
+            const karantinaKanalId = ayarlar.karantinaKanalId || karantinaMotoru.KARANTINA_KANAL_ID;
+
+            const guild = discordClient?.guilds?.cache?.get(guildId) || null;
+            if (guild) {
+                const sonFetch = karantinaMemberFetchSonZaman.get(guildId) || 0;
+                if (Date.now() - sonFetch > 30000) {
+                    karantinaMemberFetchSonZaman.set(guildId, Date.now());
+                    await guild.members.fetch().catch(() => null);
+                }
+            }
+
+            const [activeDbRows] = await db.pool.query(
+                'SELECT user_id, jail_role_id, onceki_roller, baslatan_id, sebep, baslangic_tarihi FROM karantina_kayitlari WHERE guild_id = ? AND aktif = TRUE ORDER BY baslangic_tarihi DESC',
+                [guildId]
+            ).catch(() => [[]]);
+
+            const appeals = await karantinaMotoru.mazeretleriGetir(guildId).catch(() => []);
+            const latestAppealByUser = new Map();
+            for (const a of appeals) {
+                if (!latestAppealByUser.has(String(a.user_id))) {
+                    latestAppealByUser.set(String(a.user_id), a);
+                }
+            }
+
+            const activeMap = new Map();
+            const fetchSayaci = { kalan: 5 };
+
+            for (const row of activeDbRows || []) {
+                const uid = String(row.user_id);
+                let prevRolesCount = 0;
+                try {
+                    const parsed = typeof row.onceki_roller === 'string' ? JSON.parse(row.onceki_roller || '[]') : (row.onceki_roller || []);
+                    prevRolesCount = Array.isArray(parsed) ? parsed.length : 0;
+                } catch {}
+
+                const userMeta = await kullaniciBilgisiCoz(uid, guildId, fetchSayaci);
+                const modMeta = row.baslatan_id ? await kullaniciBilgisiCoz(row.baslatan_id, guildId, fetchSayaci) : { tag: 'Sistem' };
+                const appInfo = latestAppealByUser.get(uid) || null;
+
+                activeMap.set(uid, {
+                    userId: uid,
+                    userTag: userMeta.tag || uid,
+                    userAvatar: userMeta.avatar || null,
+                    reason: row.sebep || 'Belirtilmedi',
+                    modTag: modMeta.tag || row.baslatan_id || 'Sistem',
+                    startedAt: row.baslangic_tarihi,
+                    prevRolesCount,
+                    source: 'veritabani',
+                    appeal: appInfo
+                });
+            }
+
+            // Canlı Discord rolü üzerinden yakalananlar (Hesap yaşı / manuel rol verilenler)
+            if (guild) {
+                const roleMatches = guild.members.cache.filter(m =>
+                    !m.user?.bot && (
+                        m.roles.cache.has(jailRoleId) ||
+                        m.roles.cache.has(karantinaMotoru.KARANTINA_ROL_ID) ||
+                        m.roles.cache.some(r => /karantina|jail/i.test(r.name))
+                    )
+                );
+
+                for (const [uid, m] of roleMatches) {
+                    if (!activeMap.has(uid)) {
+                        const appInfo = latestAppealByUser.get(uid) || null;
+                        activeMap.set(uid, {
+                            userId: uid,
+                            userTag: m.user?.tag || m.displayName || uid,
+                            userAvatar: m.user?.displayAvatarURL?.({ extension: 'png', size: 128 }) || null,
+                            reason: 'Yeni hesap / otomatik rol veya manuel karantina',
+                            modTag: 'Otomatik / Manuel Rol',
+                            startedAt: m.joinedAt || null,
+                            prevRolesCount: Math.max(0, m.roles.cache.size - 2),
+                            source: 'discord_rol',
+                            appeal: appInfo
+                        });
+                    }
+                }
+            }
+
+            const activeUsers = Array.from(activeMap.values());
+            const counts = {
+                active: activeUsers.length,
+                pendingAppeals: appeals.filter(a => a.durum === 'beklemede').length,
+                approvedAppeals: appeals.filter(a => a.durum === 'onaylandi').length,
+                rejectedAppeals: appeals.filter(a => a.durum === 'reddedildi').length
+            };
+
+            res.json({
+                success: true,
+                karantinaKanalId,
+                karantinaRolId: jailRoleId,
+                activeUsers,
+                appeals,
+                counts
+            });
+        } catch (err) {
+            console.error('[API - GET quarantine]', err);
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
+    app.post('/api/guild/:id/quarantine/release', async (req, res) => {
+        const guildId = req.params.id;
+        const { userId, reason, mazeretId } = req.body || {};
+        if (!userId || !/^\d{17,20}$/.test(String(userId).trim())) {
+            return res.status(400).json({ success: false, error: 'Geçerli bir kullanıcı ID girin.' });
+        }
+
+        try {
+            const guild = discordClient?.guilds?.cache?.get(guildId);
+            if (!guild) return res.status(404).json({ success: false, error: 'Sunucu bulunamadı.' });
+
+            const karantinaMotoru = require('../sistemler/karantinaMotoru.js');
+            const kaldiranLabel = req.auth?.displayName || req.auth?.u || 'Dashboard Yetkilisi';
+            const sonuc = await karantinaMotoru.karantinadanPanelIleCikar(guild, String(userId).trim(), {
+                kaldiranId: null,
+                sebep: reason ? `${reason} (${kaldiranLabel})` : `${kaldiranLabel} tarafından Web Panel üzerinden karantina kaldırıldı.`,
+                mazeretId: mazeretId || null
+            });
+
+            broadcastEvent('mod_action', { action: 'karantina_kaldir', target: sonuc.userTag, guildId });
+            res.json({
+                success: true,
+                message: `${sonuc.userTag} karantinadan çıkarıldı! (${sonuc.yuklenenRoller?.length || 0} önceki rol geri yüklendi)`
+            });
+        } catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
+    app.post('/api/guild/:id/quarantine/jail', async (req, res) => {
+        const guildId = req.params.id;
+        const { userId, reason } = req.body || {};
+        if (!userId || !/^\d{17,20}$/.test(String(userId).trim())) {
+            return res.status(400).json({ success: false, error: 'Geçerli bir kullanıcı ID girin.' });
+        }
+
+        try {
+            const guild = discordClient?.guilds?.cache?.get(guildId);
+            if (!guild) return res.status(404).json({ success: false, error: 'Sunucu bulunamadı.' });
+            const member = guild.members.cache.get(String(userId).trim()) || await guild.members.fetch(String(userId).trim()).catch(() => null);
+            if (!member) return res.status(404).json({ success: false, error: 'Üye sunucuda bulunamadı.' });
+
+            const karantinaMotoru = require('../sistemler/karantinaMotoru.js');
+            const ayarlar = (await db.veriyiGetir(guildId).catch(() => null)) || {};
+            const jailRoleId = ayarlar.karantinaRolId || karantinaMotoru.KARANTINA_ROL_ID;
+            const yetkiliLabel = req.auth?.displayName || req.auth?.u || 'Dashboard';
+
+            const sonuc = await karantinaMotoru.karantinayaAl(member, {
+                jailRoleId,
+                baslatanId: null,
+                sebep: reason ? `${reason} (${yetkiliLabel})` : `Web Panel (${yetkiliLabel}) tarafından karantinaya alındı.`
+            });
+
+            if (sonuc.zatenKarantinada) {
+                return res.status(400).json({ success: false, error: 'Kullanıcı zaten karantinada.' });
+            }
+
+            broadcastEvent('mod_action', { action: 'karantina', target: member.user.tag, guildId });
+            res.json({ success: true, message: `${member.user.tag} karantinaya alındı.` });
+        } catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
+    app.post('/api/guild/:id/quarantine/appeals/:appealId/reject', async (req, res) => {
+        const guildId = req.params.id;
+        const appealId = req.params.appealId;
+        const { note } = req.body || {};
+        try {
+            const karantinaMotoru = require('../sistemler/karantinaMotoru.js');
+            await karantinaMotoru.mazeretDurumGuncelle({
+                guildId,
+                mazeretId: appealId,
+                durum: 'reddedildi',
+                yetkiliId: req.auth?.u || 'Dashboard',
+                yetkiliNotu: note || 'Mazeret talebi reddedildi.'
+            });
+            res.json({ success: true, message: `#${appealId} numaralı mazeret talebi reddedildi.` });
+        } catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
+    app.post('/api/guild/:id/quarantine/deploy-panel', async (req, res) => {
+        const guildId = req.params.id;
+        const { channelId } = req.body || {};
+        try {
+            const guild = discordClient?.guilds?.cache?.get(guildId);
+            if (!guild) return res.status(404).json({ success: false, error: 'Sunucu bulunamadı.' });
+
+            const karantinaMotoru = require('../sistemler/karantinaMotoru.js');
+            const ayarlar = (await db.veriyiGetir(guildId).catch(() => null)) || {};
+            const hedefKanalId = channelId || ayarlar.karantinaKanalId || karantinaMotoru.KARANTINA_KANAL_ID;
+            const channel = guild.channels.cache.get(hedefKanalId) || await guild.channels.fetch(hedefKanalId).catch(() => null);
+            if (!channel || !channel.isTextBased()) return res.status(400).json({ success: false, error: 'Geçersiz metin kanalı.' });
+
+            await karantinaMotoru.karantinaPaneliGonder(channel);
+            broadcastEvent('karantina_panel_deployed', { guildName: guild.name, channel: channel.name });
+            res.json({ success: true, message: `Karantina & Mazeret Paneli #${channel.name} kanalına gönderildi!` });
+        } catch (err) {
+            res.status(500).json({ success: false, error: err.message });
+        }
+    });
+
+    app.post('/api/guild/:id/quarantine/sync-perms', async (req, res) => {
+        const guildId = req.params.id;
+        try {
+            const guild = discordClient?.guilds?.cache?.get(guildId);
+            if (!guild) return res.status(404).json({ success: false, error: 'Sunucu bulunamadı.' });
+            const karantinaMotoru = require('../sistemler/karantinaMotoru.js');
+            const sonuc = await karantinaMotoru.karantinaIzinleriniSenkronizeEt(guild);
+            if (!sonuc.basarili) return res.status(400).json({ success: false, error: sonuc.sebep });
+            res.json({ success: true, message: `${sonuc.basariliKanalSayisi} kanal için karantina izolasyon izinleri senkronize edildi.` });
+        } catch (err) {
             res.status(500).json({ success: false, error: err.message });
         }
     });

@@ -130,6 +130,16 @@ const SEKMELER_KATALOGU = [
         commands: ['.sicil', '.cezapuan', '.affet']
     },
     { 
+        key: 'quarantine', 
+        name: 'Karantina & Mazeret Yönetimi', 
+        category: 'Disiplin', 
+        icon: 'fa-lock', 
+        color: '#f59e0b',
+        risk: 'Yüksek',
+        desc: 'Karantinadaki üyeleri görüntüleme, mazeret taleplerini inceleme ve panelden tek tıkla çıkarma.',
+        commands: ['.karantina', 'Karantina Mazeret Paneli']
+    },
+    { 
         key: 'bot-chat', 
         name: 'Bot Adına Mesaj & Duyuru Gönder', 
         category: 'Disiplin', 

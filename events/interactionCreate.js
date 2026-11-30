@@ -4,7 +4,7 @@ const ticketMotoru = require('../sistemler/ticketMotoru.js');
 const kullaniciPaneli = require('../sistemler/kullaniciPaneli.js');
 const { EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, PermissionFlagsBits } = require('discord.js');
 const db = require('../sistemler/veritabani.js');
-const { karantinayaAl } = require('../sistemler/karantinaMotoru.js');
+const { karantinayaAl, karantinaEtkilesiminiIsle } = require('../sistemler/karantinaMotoru.js');
 const etkilesimliMenuMotoru = require('../sistemler/etkilesimliMenuMotoru.js');
 const cekilisMotoru = require('../sistemler/cekilisMotoru.js');
 const gorselStudyo = require('../sistemler/gorselStudyo.js');
@@ -145,6 +145,9 @@ module.exports = {
         if (interaction.isButton() && interaction.customId === 'itiraf_modal_ac') {
             return await require('../sistemler/paneller/itirafPaneli.js').etkilesimiIsle(interaction);
         }
+        if ((interaction.isButton() && interaction.customId === 'karantina_mazeret_ac') || (interaction.isModalSubmit() && interaction.customId === 'karantina_mazeret_modal')) {
+            return await karantinaEtkilesiminiIsle(interaction);
+        }
         if (interaction.isButton() && interaction.customId.startsWith('eglence_btn_')) {
             const eglencePaneli = require('../sistemler/paneller/eglencePaneli.js');
             return await eglencePaneli.etkilesimiIsle(interaction);
@@ -284,7 +287,7 @@ module.exports = {
             || interaction.user.id === interaction.guild?.ownerId;
 
         const isMuafEtkilesim = !interaction.customId
-            || /^(?:kurulum_|ayar_|setup_|rmenu_|ozeloda_|itiraf_|iliski_|davet_|ceza_|kumar_|borsa_|portfoy_|market_|ciftlik_|oneri_|sikayet_|yetkili_|ticket_|cekilis_|yardim_|komutlar_|app_emoji_|embed_|kayit_|yedek_panel_|sayac_panel_|otocevap_panel_|whitelist_panel_|panel_|desk_|partnerstat_|rolbilgi_|renk_secim_|templates-renk_)/.test(interaction.customId);
+            || /^(?:kurulum_|ayar_|setup_|rmenu_|ozeloda_|itiraf_|iliski_|davet_|ceza_|kumar_|borsa_|portfoy_|market_|ciftlik_|oneri_|sikayet_|yetkili_|ticket_|cekilis_|yardim_|komutlar_|app_emoji_|embed_|kayit_|yedek_panel_|sayac_panel_|otocevap_panel_|whitelist_panel_|panel_|desk_|partnerstat_|rolbilgi_|renk_secim_|templates-renk_|karantina_)/.test(interaction.customId);
 
         if (!isYonetici && !isMuafEtkilesim) {
             const userId = interaction.user.id;
