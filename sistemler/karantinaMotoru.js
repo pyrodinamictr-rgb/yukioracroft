@@ -471,6 +471,12 @@ async function karantinaEtkilesiminiIsle(interaction) {
     const customId = interaction.customId;
 
     if (interaction.isButton() && customId === 'karantina_mazeret_ac') {
+        if (interaction.deferred || interaction.replied) {
+            return await interaction.followUp({
+                content: `${EMOJILER.uyari || '⚠️'} Panel etkileşimi zaten işlendi. Lütfen butona tekrar tıklayın.`,
+                flags: 64
+            }).catch(() => null);
+        }
         const modal = new ModalBuilder()
             .setCustomId('karantina_mazeret_modal')
             .setTitle('Karantina Mazeret & Çıkış Talebi');
@@ -539,10 +545,15 @@ async function karantinaEtkilesiminiIsle(interaction) {
             await logGonder(interaction.guild, ayarlar, 'moderasyon', 'jail', { embeds: [logEmbed] }).catch(() => null);
         } catch {}
 
-        return await interaction.reply({
+        const yanitPayload = {
             content: `${EMOJILER.onay || '✅'} **Mazeret Talebiniz İletildi! (#${kayit.id})**\n> Yazdığınız açıklama yetkililere ve **Web Yönetim Paneline** iletildi. İncelendikten sonra uygun görülürse karantinanız kaldırılacaktır.`,
             flags: 64
-        }).catch(() => null);
+        };
+        if (interaction.deferred || interaction.replied) {
+            const { flags, ...editVeri } = yanitPayload;
+            return await interaction.editReply(editVeri).catch(() => null);
+        }
+        return await interaction.reply(yanitPayload).catch(() => null);
     }
 }
 

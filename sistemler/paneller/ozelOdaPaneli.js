@@ -17,6 +17,7 @@ const { EMOJILER, btnEmoji } = require('../emojiler.js');
 const { COLORS, getEmoji, getBtnEmoji } = require('../tasarim/designSystem.js');
 const WhitelistMotoru = require('../whitelistMotoru.js');
 const ozelOdaHafiza = require('../ozelOdaHafizaMotoru.js');
+const yanitSozlesmesi = require('../interactionGuvenligi.js');
 
 /**
  * Yukiora Tech - Özel Ses Odası (JTC) Yönetim Masası
@@ -142,30 +143,29 @@ function panelButonlariOlustur(channel) {
 
 async function guvenliYanit(interaction, payload) {
     const veri = typeof payload === 'string' ? { content: payload } : { ...payload };
-    if (interaction.deferred || interaction.replied) {
-        if (typeof interaction.editReply === 'function') {
-            return await interaction.editReply(veri).catch(async () => {
-                return await interaction.followUp?.(veri).catch(() => null);
-            });
+    try {
+        return await yanitSozlesmesi.guvenliEtkilesimYaniti(interaction, veri);
+    } catch {
+        if (interaction.deferred || interaction.replied) {
+            return await interaction.followUp?.(veri).catch(() => null);
         }
-        return await interaction.followUp?.(veri).catch(() => null);
+        return await interaction.reply?.(veri).catch(() => null);
     }
-    return await interaction.reply(veri).catch(async () => {
-        return await interaction.followUp?.(veri).catch(() => null);
-    });
 }
 
 async function guvenliGuncelle(interaction, payload) {
     const veri = typeof payload === 'string' ? { content: payload } : { ...payload };
-    if (interaction.deferred || interaction.replied) {
-        return await interaction.editReply(veri).catch(() => null);
-    }
-    if (typeof interaction.update === 'function') {
-        return await interaction.update(veri).catch(async () => {
+    try {
+        return await yanitSozlesmesi.yanitiDuzenle(interaction, veri);
+    } catch {
+        if (interaction.deferred || interaction.replied) {
             return await interaction.editReply?.(veri).catch(() => null);
-        });
+        }
+        if (typeof interaction.update === 'function') {
+            return await interaction.update(veri).catch(() => null);
+        }
+        return await interaction.reply?.(veri).catch(() => null);
     }
-    return await interaction.reply(veri).catch(() => null);
 }
 
 async function odaSahibiMi(channelId, userId, member, voiceChannel = null) {
@@ -364,10 +364,10 @@ module.exports = {
                     .setFooter({ text: 'Yukiora Tech • Özel Ses Odası Kalkanı' })
                     .setTimestamp();
 
-                await interaction.update({
+                await guvenliGuncelle(interaction, {
                     embeds: [onayEmbed],
                     components: []
-                }).catch(() => null);
+                });
 
                 // Ana oda panelini güncelle (özel izinliler listesine yansıması için)
                 await odaPaneliniGuncelle(voiceChannel, interaction.member);
@@ -405,10 +405,10 @@ module.exports = {
                     .setFooter({ text: 'Yukiora Tech • Özel Ses Odası Kalkanı' })
                     .setTimestamp();
 
-                await interaction.update({
+                await guvenliGuncelle(interaction, {
                     embeds: [retEmbed],
                     components: []
-                }).catch(() => null);
+                });
                 return;
             }
         }
@@ -714,9 +714,22 @@ module.exports = {
 
         // 7. ODAYI YENİLE
         if (eylem === 'yenile') {
-            const yeniEmbed = panelEmbediOlustur(voiceChannel, member);
-            const yeniButonlar = panelButonlariOlustur(voiceChannel);
-            return await guvenliGuncelle(interaction, { embeds: [yeniEmbed], components: yeniButonlar });
+            const freshChannel = await guild.channels.fetch(voiceChannel.id).catch(() => voiceChannel);
+            const ayarlar = await db.veriyiGetir(guild.id).catch(() => null);
+            const jtcModul = require('../moduller/jtc.module.js');
+            let gercekSahipId = jtcModul.odaSahipleri?.get(freshChannel.id);
+            if (!gercekSahipId) {
+                const [rows] = await db.pool.query('SELECT sahip_id FROM gecici_ses_kanallari WHERE channel_id = ?', [freshChannel.id]).catch(() => [[]]);
+                if (rows?.[0]?.sahip_id) gercekSahipId = rows[0].sahip_id;
+            }
+            const ownerMember = (gercekSahipId && (guild.members.cache.get(gercekSahipId) || await guild.members.fetch(gercekSahipId).catch(() => null))) || member;
+            const yeniEmbed = panelEmbediOlustur(freshChannel, ownerMember, ayarlar);
+            const yeniButonlar = panelButonlariOlustur(freshChannel);
+            await guvenliGuncelle(interaction, { embeds: [yeniEmbed], components: yeniButonlar });
+            return await guvenliYanit(interaction, {
+                content: `${EMOJILER.onay || '✅'} Oda paneli güncel durum ve izinlerle yenilendi!`,
+                flags: 64
+            });
         }
 
         // 8. ODAYI KAPAT / SİL
@@ -746,7 +759,16 @@ module.exports = {
 
         // 9. HAFIZAYI TEMİZLE / SIFIRLA
         if (eylem === 'hafizasifirla') {
-            await ozelOdaHafiza.hafizayiSifirla(guild.id, member.id);
+            const jtcModul = require('../moduller/jtc.module.js');
+            const gercekSahipId = jtcModul.odaSahipleri?.get(voiceChannel.id) || member.id;
+            await ozelOdaHafiza.hafizayiSifirla(guild.id, gercekSahipId);
+            if (String(gercekSahipId) !== String(member.id)) {
+                await ozelOdaHafiza.hafizayiSifirla(guild.id, member.id);
+            }
+            const ayarlar = await db.veriyiGetir(guild.id).catch(() => null);
+            const yeniEmbed = panelEmbediOlustur(voiceChannel, member, ayarlar);
+            const yeniButonlar = panelButonlariOlustur(voiceChannel);
+            await guvenliGuncelle(interaction, { embeds: [yeniEmbed], components: yeniButonlar });
             return await guvenliYanit(interaction, {
                 content: `${EMOJILER.onay || '✅'} **Özel Oda Hafızanız Sıfırlandı!**\n> Bir sonraki oda açılışınızda kayıtlı geçmiş izinler uygulanmayacak, varsayılan sunucu ayarlarıyla yeni bir oda oluşturulacaktır.`,
                 flags: 64

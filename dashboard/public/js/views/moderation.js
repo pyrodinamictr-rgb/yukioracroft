@@ -426,6 +426,7 @@
             <select class="select" id="quarPanelChannel" style="width:200px;height:32px;">${channelOptions('text', defaultKanalId)}</select>
             <button type="button" class="btn btn-primary btn-sm" id="btnDeployQuarPanel">${icon('send', 13)} Mazeret Panelini Gönder</button>
             <button type="button" class="btn btn-secondary btn-sm" id="btnSyncQuarPerms">${icon('shield', 13)} İzinleri Senkronize Et</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btnRefreshQuar">${icon('refresh-cw', 13)} Yenile</button>
           `
         )}
 
@@ -541,6 +542,10 @@
       document.getElementById('btnSyncQuarPerms')?.addEventListener('click', async () => {
         const res = await api(`/api/guild/${encodeURIComponent(gId)}/quarantine/sync-perms`, { method: 'POST' });
         toast(res?.message || res?.error, res?.success ? 'success' : 'error');
+      });
+
+      document.getElementById('btnRefreshQuar')?.addEventListener('click', () => {
+        Y.navigate('quarantine', true);
       });
 
       document.getElementById('btnQuarJailUser')?.addEventListener('click', async () => {

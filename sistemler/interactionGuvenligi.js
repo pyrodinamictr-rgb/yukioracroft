@@ -213,12 +213,15 @@ function ayarBileseniMi(interaction) {
         || id.startsWith('panel_')
         || id.startsWith('partnerstat_')
         || id.startsWith('ticket_puan:')
+        || id.startsWith('profil_kart_tema:')
         || id === 'ana_menuye_don';
 }
 
 function modalAcacakMi(interaction) {
     const id = String(interaction.customId || '');
     return id === 'desk_submit_modal' ||
+        id === 'karantina_mazeret_ac' ||
+        id.startsWith('profil_bio_ac:') ||
         id === 'oneri_btn_gonder' ||
         id === 'oneri_kategori_sec' ||
         id.startsWith('oneri_yonetim_red:') ||
@@ -268,7 +271,7 @@ function rotaBul(i) {
         || id.startsWith('duello_')) {
         expired = true; // Active sessions override this using guild/message/user/token.
     } else if (type === 'modal_submit') {
-        const separate = id === 'embed_olustur_modal' || id === 'desk_modal_partner_text' || /^ticket_modal_/.test(id)
+        const separate = id === 'embed_olustur_modal' || id === 'desk_modal_partner_text' || id === 'karantina_mazeret_modal' || id.startsWith('profil_bio_modal:') || /^ticket_modal_/.test(id)
             || ['ayar_modal_antinuke_istisna', 'ayar_modal_yedek_yukle', 'ayar_modal_yedek_sil'].includes(id)
             || id.startsWith('oneri_modal:') || id.startsWith('oneri_red_modal:')
             || id.startsWith('yetkili_modal:') || id.startsWith('yetkili_red_modal:')
