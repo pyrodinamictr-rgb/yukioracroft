@@ -434,8 +434,9 @@ async function mazeretReddiVeDmGonder(guild, { mazeretId, yetkiliId = null, yetk
 
     return { appealId: kayit.id, userId, dmSent };
 }
-    await mazeretTablosunuHazirla();
 async function mazeretDurumGuncelle({ guildId, mazeretId = null, userId = null, durum, yetkiliId = null, yetkiliNotu = null }) {
+    await mazeretTablosunuHazirla();
+    if (!['beklemede', 'onaylandi', 'reddedildi'].includes(durum)) {
         throw new Error('Geçersiz mazeret durumu.');
     }
     if (mazeretId) {
