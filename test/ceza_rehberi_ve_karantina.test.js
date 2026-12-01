@@ -169,3 +169,73 @@ test('Karantina mazeret kaydı, durum güncelleme ve panelden rol düşürme ak�
         await db.pool.query('DELETE FROM karantina_mazeretleri WHERE guild_id = ?', [testGuildId]).catch(() => null);
     }
 });
+
+test('Yönetim ekibine mazeret DM bildirimi ve reddedilince karantinadaki üyeye DM gönderimi', async () => {
+    const km = require('../sistemler/karantinaMotoru.js');
+    const db = require('../sistemler/veritabani.js');
+    const { Collection } = require('discord.js');
+    const testGuildId = '999000999000999002';
+    const testUserId = '888000888000888002';
+
+    const staffDms = [];
+    const targetDms = [];
+
+    const mockMembers = new Collection();
+    mockMembers.set('111111111111111111', {
+        id: '111111111111111111',
+        user: { bot: false },
+        roles: { cache: new Collection([[km.YONETIM_EKIBI_ROL_ID, {}]]) },
+        send: async (p) => { staffDms.push(p); return { id: 'dm_staff' }; }
+    });
+    mockMembers.set(testUserId, {
+        id: testUserId,
+        user: { bot: false },
+        roles: { cache: new Collection() },
+        send: async (p) => { targetDms.push(p); return { id: 'dm_user' }; }
+    });
+
+    const mockGuild = {
+        id: testGuildId,
+        name: 'Yukiora Test',
+        ownerId: '111111111111111111',
+        memberCount: 2,
+        members: {
+            cache: mockMembers,
+            fetch: async (id) => id ? mockMembers.get(id) : mockMembers
+        }
+    };
+
+    try {
+        const res = await km.mazeretKaydet({
+            guildId: testGuildId,
+            userId: testUserId,
+            userTag: 'karantinali#0001',
+            mazeret: 'Yanlışlıkla yeni hesapla girdim çıkmak istiyorum.',
+            ekBilgi: 'Ana hesap: @croft'
+        });
+
+        const dmSonuc = await km.yonetimEkibineMazeretDmiGonder({
+            guild: mockGuild,
+            user: { id: testUserId, tag: 'karantinali#0001', displayAvatarURL: () => null },
+            mazeretId: res.id,
+            mazeret: 'Yanlışlıkla yeni hesapla girdim çıkmak istiyorum.',
+            ekBilgi: 'Ana hesap: @croft',
+            ayarlar: {}
+        });
+        assert.equal(dmSonuc.sent, 1);
+        assert.equal(staffDms.length, 1);
+        assert.match(staffDms[0].embeds[0].data.title, /Yeni Karantina Mazeret Talebi/);
+
+        const redRes = await km.mazeretReddiVeDmGonder(mockGuild, {
+            mazeretId: res.id,
+            yetkiliId: '111111111111111111',
+            yetkiliLabel: 'Croft',
+            note: 'Güvenlik kontrolü bekleniyor.'
+        });
+        assert.equal(redRes.dmSent, true);
+        assert.equal(targetDms.length, 1);
+        assert.match(targetDms[0].embeds[0].data.title, /Reddedildi/);
+    } finally {
+        await db.pool.query('DELETE FROM karantina_mazeretleri WHERE guild_id = ?', [testGuildId]).catch(() => null);
+    }
+});

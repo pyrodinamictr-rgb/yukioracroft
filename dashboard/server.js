@@ -3190,15 +3190,24 @@ function initDashboard(client, customPort = undefined) {
         const appealId = req.params.appealId;
         const { note } = req.body || {};
         try {
+            const guild = discordClient?.guilds?.cache?.get(guildId);
+            if (!guild) return res.status(404).json({ success: false, error: 'Sunucu bulunamadı.' });
+
             const karantinaMotoru = require('../sistemler/karantinaMotoru.js');
-            await karantinaMotoru.mazeretDurumGuncelle({
-                guildId,
+            const yetkiliLabel = req.auth?.displayName || req.auth?.u || 'Yönetim Ekibi';
+            const sonuc = await karantinaMotoru.mazeretReddiVeDmGonder(guild, {
                 mazeretId: appealId,
-                durum: 'reddedildi',
                 yetkiliId: req.auth?.u || 'Dashboard',
-                yetkiliNotu: note || 'Mazeret talebi reddedildi.'
+                yetkiliLabel,
+                note: note || 'Mazeret talebi reddedildi.'
             });
-            res.json({ success: true, message: `#${appealId} numaralı mazeret talebi reddedildi.` });
+
+            broadcastEvent('mod_action', { action: 'karantina_mazeret_red', appealId, userId: sonuc.userId, guildId });
+            res.json({
+                success: true,
+                dmSent: sonuc.dmSent,
+                message: `#${appealId} numaralı mazeret talebi reddedildi. ${sonuc.dmSent ? '(Kullanıcıya DM bildirimi gönderildi)' : '(Kullanıcının DM kutusu kapalı olduğu için mesaj iletilemedi)'}`
+            });
         } catch (err) {
             res.status(500).json({ success: false, error: err.message });
         }

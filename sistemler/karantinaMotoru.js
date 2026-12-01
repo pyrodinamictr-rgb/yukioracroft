@@ -14,6 +14,7 @@ const { EMOJILER, btnEmoji } = require('./emojiler.js');
 
 const KARANTINA_ROL_ID = '1563924211872043159';
 const KARANTINA_KANAL_ID = '1567274974409007235';
+const YONETIM_EKIBI_ROL_ID = '1538109913757384734';
 let mazeretTablosuHazir = false;
 
 /**
@@ -324,9 +325,117 @@ async function mazeretleriGetir(guildId) {
     return rows || [];
 }
 
-async function mazeretDurumGuncelle({ guildId, mazeretId = null, userId = null, durum, yetkiliId = null, yetkiliNotu = null }) {
+async function yonetimEkibineMazeretDmiGonder({ guild, user, mazeretId, mazeret, ekBilgi = null, ayarlar = null }) {
+    if (!guild || !user) return { sent: 0, total: 0 };
+    const cfg = ayarlar || (await db.veriyiGetir(guild.id).catch(() => null)) || {};
+
+    if (guild.members?.cache?.size < Math.min(20, guild.memberCount || 20)) {
+        await guild.members.fetch().catch(() => null);
+    }
+
+    const rolAdaylari = new Set(
+        [
+            YONETIM_EKIBI_ROL_ID,
+            cfg.yetkiliRolId,
+            cfg.yonetimRolId,
+            cfg.karantinaYetkiliRolId,
+            cfg.adminRolId
+        ].filter(Boolean).map(String)
+    );
+
+    const alicilar = new Map();
+    if (guild.ownerId) {
+        const ownerMember = guild.members.cache.get(guild.ownerId) || await guild.members.fetch(guild.ownerId).catch(() => null);
+        if (ownerMember && !ownerMember.user?.bot) alicilar.set(ownerMember.id, ownerMember);
+    }
+
+    for (const [mId, m] of guild.members?.cache || []) {
+        if (!m || m.user?.bot) continue;
+        const hasYonetimRole = Array.from(rolAdaylari).some(rId => m.roles?.cache?.has(rId));
+        if (hasYonetimRole) {
+            alicilar.set(mId, m);
+        }
+    }
+
+    // Eğer belirtilen rol kimseye eşleşmediyse Administrator yetkisine sahip insan yöneticilere gönder
+    if (alicilar.size <= 1) {
+        for (const [mId, m] of guild.members?.cache || []) {
+            if (!m || m.user?.bot) continue;
+            if (m.permissions?.has(PermissionsBitField.Flags.Administrator)) {
+                alicilar.set(mId, m);
+            }
+        }
+    }
+
+    const dmEmbed = new EmbedBuilder()
+        .setColor('#38BDF8')
+        .setTitle(`${EMOJILER.log_etiket || '📝'} Yeni Karantina Mazeret Talebi (#${mazeretId})`)
+        .setDescription(
+            `**${guild.name}** sunucusunda karantinadaki bir üye çıkış talebi / mazeret bildirdi.\n\n` +
+            `> **Üye:** <@${user.id}> (\`${user.tag || user.username}\` • \`${user.id}\`)\n` +
+            `> **Mazeret:** ${String(mazeret || '').slice(0, 900)}\n` +
+            (ekBilgi ? `> **Ek Bilgi:** ${String(ekBilgi).slice(0, 300)}\n` : '') +
+            `\n*Web Dashboard → **Karantina & Mazeret** sekmesinden inceleyip tek tıkla çıkarabilir veya reddedebilirsiniz.*`
+        )
+        .setThumbnail(user.displayAvatarURL?.({ dynamic: true }) || null)
+        .setFooter({ text: 'Yukiora Tech • Yönetim Ekibi DM Bildirimi' })
+        .setTimestamp();
+
+    const hedefler = Array.from(alicilar.values()).slice(0, 25);
+    const sonuclar = await Promise.allSettled(
+        hedefler.map(m => m.send({ embeds: [dmEmbed] }))
+    );
+    const sent = sonuclar.filter(r => r.status === 'fulfilled').length;
+    return { sent, total: hedefler.length };
+}
+
+async function mazeretReddiVeDmGonder(guild, { mazeretId, yetkiliId = null, yetkiliLabel = 'Yönetim Ekibi', note = 'Mazeret talebi reddedildi.' }) {
+    if (!guild || !mazeretId) throw new Error('Sunucu veya mazeret ID eksik.');
     await mazeretTablosunuHazirla();
-    if (!['beklemede', 'onaylandi', 'reddedildi'].includes(durum)) {
+
+    const [rows] = await db.pool.query(
+        'SELECT id, user_id, user_tag, mazeret FROM karantina_mazeretleri WHERE id = ? AND guild_id = ? LIMIT 1',
+        [Number(mazeretId), String(guild.id)]
+    );
+    const kayit = rows?.[0];
+    if (!kayit) throw new Error('Mazeret kaydı bulunamadı.');
+
+    const temizNot = String(note || 'Mazeret talebi reddedildi.').trim().slice(0, 512);
+    await mazeretDurumGuncelle({
+        guildId: guild.id,
+        mazeretId: kayit.id,
+        durum: 'reddedildi',
+        yetkiliId: yetkiliId || yetkiliLabel,
+        yetkiliNotu: temizNot
+    });
+
+    const userId = String(kayit.user_id);
+    const hedef = guild.members?.cache?.get(userId)
+        || await guild.members?.fetch?.(userId).catch(() => null)
+        || await guild.client?.users?.fetch?.(userId).catch(() => null);
+
+    let dmSent = false;
+    if (hedef && typeof hedef.send === 'function') {
+        const redEmbed = new EmbedBuilder()
+            .setColor('#EF4444')
+            .setTitle(`${EMOJILER.ret || '🚫'} Karantina Mazeret Talebiniz Reddedildi`)
+            .setDescription(
+                `**${guild.name}** sunucusuna ilettiğiniz **#${kayit.id}** numaralı karantina mazeret talebiniz yönetim ekibi tarafından incelendi ve **reddedildi**.\n\n` +
+                `> **İnceleyen:** ${yetkiliLabel}\n` +
+                `> **Red Sebebi / Yetkili Notu:** ${temizNot}\n` +
+                `> **Gönderdiğiniz Mazeret:** ${String(kayit.mazeret || '').slice(0, 300)}`
+            )
+            .setFooter({ text: 'Yukiora Güvenlik & Moderasyon' })
+            .setTimestamp();
+
+        const sentRes = await hedef.send({ embeds: [redEmbed] }).catch(() => null);
+        dmSent = Boolean(sentRes);
+    }
+
+    return { appealId: kayit.id, userId, dmSent };
+}
+    await mazeretTablosunuHazirla();
+async function mazeretDurumGuncelle({ guildId, mazeretId = null, userId = null, durum, yetkiliId = null, yetkiliNotu = null }) {
         throw new Error('Geçersiz mazeret durumu.');
     }
     if (mazeretId) {
@@ -527,7 +636,8 @@ async function karantinaEtkilesiminiIsle(interaction) {
             });
         } catch {}
 
-        // Moderasyon log kanalına da bildirim düş
+        // Moderasyon log kanalına ve Yönetim Ekibine DM bildirimi gönder
+        let dmBilgisi = { sent: 0, total: 0 };
         try {
             const ayarlar = await db.veriyiGetir(interaction.guild.id);
             const logEmbed = new EmbedBuilder()
@@ -543,10 +653,20 @@ async function karantinaEtkilesiminiIsle(interaction) {
                 .setFooter({ text: 'Yukiora Tech • Karantina Mazeret Bildirimi' })
                 .setTimestamp();
             await logGonder(interaction.guild, ayarlar, 'moderasyon', 'jail', { embeds: [logEmbed] }).catch(() => null);
+
+            // Yönetim ekibine arka planda DM bildirimi yolla
+            void yonetimEkibineMazeretDmiGonder({
+                guild: interaction.guild,
+                user: interaction.user,
+                mazeretId: kayit.id,
+                mazeret,
+                ekBilgi,
+                ayarlar
+            }).catch(() => null);
         } catch {}
 
         const yanitPayload = {
-            content: `${EMOJILER.onay || '✅'} **Mazeret Talebiniz İletildi! (#${kayit.id})**\n> Yazdığınız açıklama yetkililere ve **Web Yönetim Paneline** iletildi. İncelendikten sonra uygun görülürse karantinanız kaldırılacaktır.`,
+            content: `${EMOJILER.onay || '✅'} **Mazeret Talebiniz İletildi! (#${kayit.id})**\n> Yazdığınız açıklama **yönetim ekibine DM olarak** ve **Web Yönetim Paneline** iletildi. İncelendikten sonra size dönüş yapılacaktır.`,
             flags: 64
         };
         if (interaction.deferred || interaction.replied) {
@@ -569,6 +689,9 @@ module.exports = {
     mazeretKaydet,
     mazeretleriGetir,
     mazeretDurumGuncelle,
+    yonetimEkibineMazeretDmiGonder,
+    mazeretReddiVeDmGonder,
     KARANTINA_ROL_ID,
-    KARANTINA_KANAL_ID
+    KARANTINA_KANAL_ID,
+    YONETIM_EKIBI_ROL_ID
 };
